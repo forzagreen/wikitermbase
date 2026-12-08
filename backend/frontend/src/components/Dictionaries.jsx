@@ -4,51 +4,74 @@ import { useSearchParams } from 'react-router';
 import { ExternalLink, BookOpen } from 'lucide-react';
 import SiteHeader from './SiteHeader';
 import SiteFooter from './SiteFooter';
-import DomainFilter from './DomainFilter';
+import DictionaryFilters from './DictionaryFilters';
+import { appendFilters, filtersFromParams } from '../filters';
 import DomainTags from './DomainTags';
 import { fetchDicts, fetchStats } from '../api';
+import { DICT_TYPES } from '../dictTypes';
 
 const Dictionaries = () => {
   const [dictionaries, setDictionaries] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [stats, setStats] = useState(null);
-  // The domains the list is narrowed to are the page's `?domain=`, so that a
-  // list of one domain's dictionaries can be shared.
+  // The domains and types the list is narrowed to are the page's `?domain=`
+  // and `?dict_type=`, so that a list of one domain's dictionaries can be
+  // shared.
   const [searchParams, setSearchParams] = useSearchParams();
-  const selected = useMemo(
-    () => [...new Set(searchParams.getAll('domain').filter(Boolean))],
-    [searchParams]
-  );
-  const selectDomains = (next) => {
+  const filters = useMemo(() => filtersFromParams(searchParams), [searchParams]);
+  const selectFilters = (next) => {
     const params = new URLSearchParams();
-    next.forEach((slug) => params.append('domain', slug));
+    appendFilters(params, next);
     setSearchParams(params, { replace: true });
   };
 
-  // Every domain with its number of dictionaries, the largest first.
-  const facets = useMemo(() => {
-    const byslug = new Map();
-    dictionaries.forEach((dict) =>
-      (dict.domains ?? []).forEach((domain) => {
-        const facet = byslug.get(domain.name_tech) ?? { ...domain, count: 0 };
-        facet.count += 1;
-        byslug.set(domain.name_tech, facet);
-      })
-    );
-    return [...byslug.values()].sort((a, b) => b.count - a.count);
-  }, [dictionaries]);
+  // A dictionary of any of the selected domains, and of any of the selected
+  // types, qualifies.
+  const inDomains = (dict) =>
+    filters.domain.length === 0 ||
+    (dict.domains ?? []).some((domain) => filters.domain.includes(domain.name_tech));
+  const inTypes = (dict) =>
+    filters.dict_type.length === 0 || filters.dict_type.includes(dict.dict_type);
 
-  // A dictionary of any of the selected domains qualifies.
+  // Every domain and type with its number of dictionaries, each counted
+  // within the other row's selection (as the search counts them).
+  const facets = useMemo(() => {
+    const domains = new Map();
+    const types = new Map();
+    dictionaries.forEach((dict) => {
+      if (inTypes(dict)) {
+        (dict.domains ?? []).forEach((domain) => {
+          const facet = domains.get(domain.name_tech) ?? { ...domain, count: 0 };
+          facet.count += 1;
+          domains.set(domain.name_tech, facet);
+        });
+      }
+      if (inDomains(dict) && DICT_TYPES[dict.dict_type]) {
+        const facet = types.get(dict.dict_type) ?? { name_tech: dict.dict_type, count: 0 };
+        facet.count += 1;
+        types.set(dict.dict_type, facet);
+      }
+    });
+    return {
+      domains: [...domains.values()].sort((a, b) => b.count - a.count),
+      dictTypes: [...types.values()],
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dictionaries, filters]);
+
   const shown = useMemo(
-    () =>
-      selected.length === 0
-        ? dictionaries
-        : dictionaries.filter((dict) =>
-            (dict.domains ?? []).some((domain) => selected.includes(domain.name_tech))
-          ),
-    [dictionaries, selected]
+    () => dictionaries.filter((dict) => inDomains(dict) && inTypes(dict)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dictionaries, filters]
   );
+  const filtered = shown.length !== dictionaries.length;
+  // A click on a card's tag narrows the list to it, a second one widens it.
+  const toggleOne = (key, slug) =>
+    selectFilters({
+      ...filters,
+      [key]: filters[key].length === 1 && filters[key][0] === slug ? [] : [slug],
+    });
 
   // Total term count comes from /api/v1/stats (same source as the home
   // page), so the two numbers always agree; failure just shows '-'.
@@ -75,24 +98,21 @@ const Dictionaries = () => {
     return num.toLocaleString('en-US');
   };
 
-  const DICT_TYPE_LABELS = {
-    terminology: 'معجم مصطلحات',
-    language: 'معجم لغوي',
-    thesaurus: 'مسرد وب',
-  };
-
-  const DICT_TYPE_CLASSES = {
-    terminology: 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200',
-    language: 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200',
-    thesaurus: 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200',
-  };
-
+  // A button above the card's stretched link: narrows the list to the type.
   const DictTypeLabel = ({ dictType }) => {
-    if (!DICT_TYPE_LABELS[dictType]) return null;
+    const type = DICT_TYPES[dictType];
+    if (!type) return null;
+    const active = filters.dict_type.includes(dictType);
     return (
-      <span className={`text-xs font-semibold px-2 py-0.5 rounded ${DICT_TYPE_CLASSES[dictType]}`}>
-        {DICT_TYPE_LABELS[dictType]}
-      </span>
+      <button
+        type="button"
+        onClick={() => toggleOne('dict_type', dictType)}
+        aria-pressed={active}
+        title={active ? `إلغاء الحصر في «${type.plural}»` : `عرض ${type.plural} وحدها`}
+        className={`relative z-10 text-xs font-semibold px-2 py-0.5 rounded hover:ring-1 hover:ring-current focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${type.badge} ${active ? 'ring-1 ring-current' : ''}`}
+      >
+        {type.label}
+      </button>
     );
   };
 
@@ -109,7 +129,7 @@ const Dictionaries = () => {
               <span>
                 عدد المعاجم:{' '}
                 <span className="font-bold">
-                  {selected.length > 0
+                  {filtered
                     ? `${formatNumber(shown.length)} من ${formatNumber(dictionaries.length)}`
                     : formatNumber(dictionaries.length)}
                 </span>
@@ -139,13 +159,14 @@ const Dictionaries = () => {
           </div>
         )}
 
-        {/* Domain filter */}
+        {/* Domain and type filters */}
         {!loading && !error && (
-          <DomainFilter
-            className="mb-6 justify-center"
-            facets={facets}
-            selected={selected}
-            onChange={selectDomains}
+          <DictionaryFilters
+            className="mb-6"
+            domains={facets.domains}
+            dictTypes={facets.dictTypes}
+            filters={filters}
+            onChange={selectFilters}
           />
         )}
 
@@ -166,18 +187,14 @@ const Dictionaries = () => {
                     {/* Dictionary type and domains. The domains are buttons
                         above the card's stretched link: a click narrows the
                         list to that domain, a second one widens it again. */}
-                    {(DICT_TYPE_LABELS[dict.dict_type] || dict.domains?.length > 0) && (
+                    {(DICT_TYPES[dict.dict_type] || dict.domains?.length > 0) && (
                       <div className="mb-2 flex flex-wrap items-center gap-1.5">
                         <DictTypeLabel dictType={dict.dict_type} />
                         <DomainTags
                           className="relative z-10"
                           domains={dict.domains}
-                          selected={selected}
-                          onSelect={(slug) =>
-                            selectDomains(
-                              selected.length === 1 && selected[0] === slug ? [] : [slug]
-                            )
-                          }
+                          selected={filters.domain}
+                          onSelect={(slug) => toggleOne('domain', slug)}
                         />
                       </div>
                     )}

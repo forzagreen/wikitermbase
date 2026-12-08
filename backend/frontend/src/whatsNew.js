@@ -28,6 +28,14 @@ import PageLinkDemo from './components/PageLinkDemo';
 export const FEATURES = [
   {
     // Keep the ids stable: they are what the browser remembers having seen.
+    id: 'dict-types',
+    date: '2026-12-08',
+    title: 'تصفّح المعاجم حسب نوعها',
+    body:
+      'في صفحة المعاجم صار «تخصيص البحث» صفّين: «حسب الحقول الدلالية» كما كان، و«حسب نوع المعجم» الجديد، لتعرض معاجم المصطلحات أو المعاجم اللغوية أو مسارد الوب (كمسارد الألكسو وأغروفوك وإلكتروبيديا) وحدها، أو تجمع بين مجال ونوع.',
+    link: { to: '/dictionaries?dict_type=thesaurus', label: 'مثال: مسارد الوب' },
+  },
+  {
     id: 'install-app',
     date: '2026-11-23',
     title: 'ثبّت مسرد الويكي على هاتفك',

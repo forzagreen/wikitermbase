@@ -9,6 +9,7 @@ import MorphologySection from './MorphologySection';
 import SearchOptions from './SearchOptions';
 import DomainFilter from './DomainFilter';
 import DomainTags from './DomainTags';
+import EntryDots from './EntryDots';
 import { useSettings } from '../settings';
 import { fetchStats } from '../api';
 import { citationTemplate, groupCitations } from '../citations';
@@ -655,7 +656,8 @@ const DictionaryApp = () => {
 
           return (
           <div key={index} title={isTopResult ? 'الترجمة المقترحة' : undefined} className={`${cardClasses} rounded-lg mb-6 ${isTopResult ? 'border-2 border-blue-500' : ''}`}>
-            {/* Card Header: number, terms, badge, dictionary count, chevron. */}
+            {/* Card Header: number, terms, dots and sentence of the entries,
+                then the toggle with the entry count. */}
             <div
               onClick={onHeaderClick}
               className={`flex items-center gap-4 px-6 py-5 cursor-pointer select-text transition-colors hover:bg-gray-50 dark:hover:bg-gray-700/40 ${expanded || settings.morphology ? 'rounded-t-lg' : 'rounded-lg'} ${expanded ? 'border-b border-gray-200 dark:border-gray-700' : ''}`}
@@ -685,13 +687,15 @@ const DictionaryApp = () => {
                 </div>
                 {/* Plain labels: nothing in the header is clickable. */}
                 <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <EntryDots occurences={group.occurences} />
                   <p className="text-sm text-gray-500 dark:text-gray-400">
                     {formatDictionaryCount(group.occurences)}
                   </p>
                   <DomainTags domains={group.domains} max={GROUP_DOMAINS_SHOWN} />
                 </div>
               </div>
-              {/* A real button, so the keyboard reaches the toggle too. */}
+              {/* A real button, so the keyboard reaches the toggle too. The
+                  count says how many entries it opens. */}
               <button
                 type="button"
                 onClick={(e) => {
@@ -701,8 +705,11 @@ const DictionaryApp = () => {
                 aria-expanded={expanded}
                 aria-controls={entriesId}
                 aria-label={expanded ? 'طيّ مداخل المعاجم' : 'عرض مداخل المعاجم'}
-                className="flex-shrink-0 rounded-full p-1.5 text-gray-400 hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-gray-600 dark:hover:text-gray-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
+                className="flex-shrink-0 inline-flex items-center gap-1 rounded-full py-1.5 ps-2.5 pe-1.5 text-gray-400 hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-gray-600 dark:hover:text-gray-200 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
               >
+                <span className="text-base font-semibold tabular-nums text-gray-500 dark:text-gray-400">
+                  {group.occurences.length}
+                </span>
                 <ChevronDown
                   size={22}
                   className={`transition-transform ${expanded ? 'rotate-180' : ''}`}

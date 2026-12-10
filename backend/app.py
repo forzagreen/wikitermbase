@@ -42,6 +42,7 @@ INDEX_HTML = os.path.join(FRONTEND_DIST, "index.html")
 ASSETS_DIR = os.path.join(FRONTEND_DIST, "assets")
 ICONS_DIR = os.path.join(FRONTEND_DIST, "icons")
 WEB_MANIFEST = os.path.join(FRONTEND_DIST, "manifest.webmanifest")
+FAVICON = os.path.join(FRONTEND_DIST, "favicon.ico")
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1689,6 +1690,12 @@ def index():
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def web_manifest():
     return FileResponse(WEB_MANIFEST, media_type="application/manifest+json")
+
+
+# Without it the Toolforge front proxy answers /favicon.ico with its own icon.
+@app.get("/favicon.ico", include_in_schema=False)
+def favicon():
+    return FileResponse(FAVICON, media_type="image/x-icon")
 
 
 app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")

@@ -1301,3 +1301,10 @@ def test_web_manifest_and_its_icons_are_served(client):
         assert served.headers["content-type"] == "image/png"
 
     assert client.get("/icons/apple-touch-icon.png").status_code == 200
+
+
+def test_favicon_is_served(client):
+    response = client.get("/favicon.ico")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "image/x-icon"
+    assert client.get("/icons/favicon-32.png").status_code == 200

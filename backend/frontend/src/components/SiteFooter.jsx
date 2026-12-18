@@ -23,7 +23,7 @@ const SiteFooter = () => (
   <footer className="mt-auto border-t border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
     <div className="max-w-7xl mx-auto px-4 py-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-sm text-gray-600 dark:text-gray-300">
       <p className="text-center sm:text-right">
-        مسرد الويكي جزء من{' '}
+        البستاني جزء من{' '}
         <Link to="/tools" className="font-semibold hover:text-blue-600 dark:hover:text-blue-400">
           أدوات التحليل اللغوي
         </Link>

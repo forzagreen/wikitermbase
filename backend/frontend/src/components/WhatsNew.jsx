@@ -83,7 +83,7 @@ const WhatsNew = () => {
         onClick={open ? close : show}
         aria-expanded={open}
         aria-haspopup="dialog"
-        title="ما الجديد في مسرد الويكي؟"
+        title="ما الجديد في البستاني؟"
         className={`relative flex items-center gap-1.5 rounded-full px-2 sm:px-3 py-2 text-sm font-medium transition-colors ${
           open
             ? 'bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-200'

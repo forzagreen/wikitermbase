@@ -4,7 +4,7 @@ const Logo = ({ className = "h-10" }) => (
     viewBox="0 0 358 287"
     className={className}
     fill="currentColor"
-    aria-label="WikiTermbase Logo"
+    aria-label="شعار البستاني"
   >
     {/* Magnifying glass with checkmark */}
     <g fillOpacity="1" fillRule="evenodd">

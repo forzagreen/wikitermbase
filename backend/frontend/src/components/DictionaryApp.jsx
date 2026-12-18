@@ -541,7 +541,7 @@ const DictionaryApp = () => {
 
   return (
     <div className={`min-h-screen flex flex-col ${themeClasses}`} dir="rtl">
-      <SiteHeader title="مسرد الويكي" />
+      <SiteHeader title="البستاني" subtitle="مدونة المصطلح العربي" />
 
       {/* Search Bar */}
       <div className="max-w-4xl w-full mx-auto mt-8 px-4">

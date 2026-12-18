@@ -6,6 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Wikitermbase is a terminology standardization tool for Arabic Wikipedia, providing multilingual dictionary lookup (Arabic/English/French). It's deployed on Wikimedia Toolforge at https://wikitermbase.toolforge.org.
 
+**Names.** The website is «البستاني: مدونة المصطلح العربي» (after Butrus al-Bustani, author of محيط المحيط; latin `bustani` in the ecosystem menu, like `farahidi` / `mazini`). The Wikipedia gadget and its page [ويكيبيديا:مسرد الويكي](https://ar.wikipedia.org/wiki/ويكيبيديا:مسرد_الويكي) keep «مسرد الويكي». The repo, the Toolforge tool, the URL and the menu `id` stay `wikitermbase`: sister sites pass `current="wikitermbase"`.
+
 ## Common Commands
 
 ```bash

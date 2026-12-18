@@ -26,6 +26,8 @@
 
 Wiki Term Base is a tool designed to standardise terminology used on Arabic Wikipedia and accelerate vocabulary translation.
 
+The website is named **«البستاني: مدونة المصطلح العربي»** (after Butrus al-Bustani, author of the dictionary محيط المحيط). The Wikipedia gadget keeps the name **«مسرد الويكي»**.
+
 ℹ For functional documentation, please check the dedicated Wikipedia page [مسرد الويكي](https://ar.wikipedia.org/wiki/ويكيبيديا:مسرد_الويكي) (in Arabic).
 
 🌐 The website is available at: [https://wikitermbase.toolforge.org](https://wikitermbase.toolforge.org/)

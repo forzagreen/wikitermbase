@@ -27,6 +27,10 @@ jobs:
     - uses: dorny/paths-filter@v4
       id: filter
       with:
+        # A file is `code` only if it matches every pattern below (the default,
+        # 'some', made a dump-only commit `code` too, since the dump is not
+        # Markdown: each DB refresh rebuilt and restarted the webservice).
+        predicate-quantifier: 'every'
         filters: |
           data:
             - 'db/arabterm.sql.gz'
@@ -84,8 +88,44 @@ jobs:
           [ "$ok" = "1" ] || { echo "[DEPLOY] Build poll timed out after 15 minutes"; exit 1; }
 
           echo "[DEPLOY] Build succeeded; restarting webservice"
-          toolforge webservice buildservice restart
-          echo "[DEPLOY] Done"
+          # The restart command waits for the new pod itself, but gives up
+          # after ~30 s ("taking quite while to restart", exit 1) or on a
+          # timeout of the Kubernetes API, while the pod (farahidi preloaded)
+          # takes longer: the site was up both times the job failed. So the
+          # new pod is judged by Kubernetes, not by the command's exit code.
+          new_pod_ready() {
+            kubectl get pods -o json | jq -e --arg since "$1" '[.items[]
+              | select(.metadata.name | startswith("wikitermbase-"))
+              | select(.metadata.creationTimestamp >= $since)
+              | select(any(.status.conditions[]?; .type == "Ready" and .status == "True"))
+              ] | length > 0' >/dev/null 2>&1
+          }
+          ready=0
+          for attempt in 1 2; do
+            since=$(date -u -d '-30 seconds' +%Y-%m-%dT%H:%M:%SZ)
+            toolforge webservice buildservice restart ||
+              echo "[DEPLOY] The restart command exited with $?; waiting for the pod"
+            for i in $(seq 1 30); do
+              if new_pod_ready "$since"; then ready=1; break; fi
+              echo "  [$i/30] new pod not ready yet"
+              sleep 10
+            done
+            [ "$ready" = "1" ] && break
+            echo "[DEPLOY] No new pod ready after 5 minutes (attempt $attempt)"
+            kubectl get pods || true
+          done
+          [ "$ready" = "1" ] || { echo "[DEPLOY] The webservice did not come back"; exit 1; }
+
+          echo "[DEPLOY] New pod ready; checking the site"
+          for i in $(seq 1 12); do
+            if curl -fsS -o /dev/null --max-time 20 https://wikitermbase.toolforge.org/api/v1/stats; then
+              echo "[DEPLOY] Done"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "[DEPLOY] The site does not answer /api/v1/stats"
+          exit 1
           EOF
 
   deploy-db:

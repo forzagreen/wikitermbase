@@ -12,9 +12,7 @@ import SiteHeader from './SiteHeader';
 import SiteFooter from './SiteFooter';
 import MaziniTryIt from './MaziniTryIt';
 import { fetchStats } from '../api';
-
-const formatNumber = (num) =>
-  num === null || num === undefined ? '…' : num.toLocaleString('en-US');
+import { formatCount, DICTIONARY_FORMS, TERM_FORMS } from '../arabicCount';
 
 // Link kinds → icon + label. Kept small and generic so cards stay uniform.
 const LINK_KINDS = {
@@ -193,8 +191,8 @@ const LEVELS = [
         description:
           'هذا الموقع: بحث موحّد في المعاجم المصطلحية العربية/الإنجليزية/الفرنسية، مع ترشيح الترجمة الأكثر شيوعًا ورمز الاستشهاد الجاهز. متاح أيضًا كواجهة برمجية وكأداة داخل ويكيبيديا العربية.',
         facts: (stats) => [
-          `${formatNumber(stats?.number_terms)} مصطلح`,
-          `${formatNumber(stats?.number_dictionaries)} معجمًا`,
+          formatCount(stats?.number_terms, TERM_FORMS),
+          formatCount(stats?.number_dictionaries, DICTIONARY_FORMS),
         ],
         links: [
           { kind: 'github', href: 'https://github.com/forzagreen/wikitermbase' },

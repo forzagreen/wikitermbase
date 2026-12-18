@@ -9,6 +9,7 @@ import { useEffect, useRef } from 'react';
 import { Link } from 'react-router';
 import { ArrowLeft, Sparkles, X } from 'lucide-react';
 import { FEATURES, useWhatsNew } from '../whatsNew';
+import { countCategory } from '../arabicCount';
 
 // "أكتوبر 2026": Arabic month name, Western digits like the rest of the site.
 const formatMonth = (isoDate) => {
@@ -20,10 +21,20 @@ const formatMonth = (isoDate) => {
 
 // Arabic count agreement for the heading of the dictionaries block.
 const addedDictsLabel = (count) => {
-  if (count === 1) return 'أُضيف معجم جديد';
-  if (count === 2) return 'أُضيف معجمان جديدان';
-  if (count <= 10) return `أُضيفت ${count} معاجم جديدة`;
-  return `أُضيف ${count} معجمًا جديدًا`;
+  const category = countCategory(count);
+  if (category === 'one') return 'أُضيف معجم جديد';
+  if (category === 'two') return 'أُضيف معجمان جديدان';
+  if (category === 'few') return `أُضيفت ${count} معاجم جديدة`;
+  if (category === 'many') return `أُضيف ${count} معجمًا جديدًا`;
+  return `أُضيف ${count} معجم جديد`;
+};
+
+// «و<N> …» after the listed names (N ≥ 1).
+const MORE_DICTS_FORMS = { one: 'ومعجم آخر', two: 'ومعجمان آخران', few: 'معاجم أخرى', many: 'معجمًا آخر', hundred: 'معجم آخر' };
+const moreDictsLabel = (count) => {
+  const category = countCategory(count);
+  if (category === 'one' || category === 'two') return MORE_DICTS_FORMS[category];
+  return `و${count} ${MORE_DICTS_FORMS[category]}`;
 };
 
 // Names listed before "and N more".
@@ -136,7 +147,7 @@ const WhatsNew = () => {
                 {moreDicts > 0 && (
                   <li>
                     <Link to="/dictionaries" onClick={close} className="text-blue-600 hover:underline dark:text-blue-400">
-                      و{moreDicts} {moreDicts <= 10 ? 'معاجم أخرى' : 'معجمًا آخر'}…
+                      {moreDictsLabel(moreDicts)}…
                     </Link>
                   </li>
                 )}

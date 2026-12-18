@@ -13,6 +13,7 @@ import EntryDots from './EntryDots';
 import { useSettings } from '../settings';
 import { fetchStats } from '../api';
 import { citationTemplate, groupCitations } from '../citations';
+import { formatCount, DICTIONARY_FORMS, TERM_FORMS } from '../arabicCount';
 
 const formatNumber = (num) =>
   num === null || num === undefined ? '…' : num.toLocaleString('en-US');
@@ -43,7 +44,7 @@ const LandingCards = ({ stats }) => {
       icon: BookOpen,
       title: 'تصفّح المعاجم',
       description: 'المعاجم المصدرية بأنواعها، مع رابط لتصفّح كل معجم.',
-      facts: [`${formatNumber(stats?.number_dictionaries)} معجمًا`, `${formatNumber(stats?.number_terms)} مصطلح`],
+      facts: [formatCount(stats?.number_dictionaries, DICTIONARY_FORMS), formatCount(stats?.number_terms, TERM_FORMS)],
     },
     {
       to: '/tools',
@@ -196,20 +197,15 @@ const DictionaryApp = () => {
     }));
   };
 
-  // Arabic count agreement (1 = bare singular, 2 = dual, 3-10 = plural,
-  // 11+ = singular tamyiz) for each dictionary-type bucket.
-  const TERMINOLOGY_FORMS = { one: 'معجم مصطلحات واحد', two: 'معجمي مصطلحات', few: 'معاجم مصطلحات', many: 'معجم مصطلحات' };
-  const LANGUAGE_FORMS = { one: 'معجم لغوي واحد', two: 'معجمين لغويين', few: 'معاجم لغوية', many: 'معجم لغوي' };
-  const THESAURUS_FORMS = { one: 'مسرد وب واحد', two: 'مسردي وب', few: 'مسارد وب', many: 'مسرد وب' };
+  // Arabic count agreement (see arabicCount.js) for each dictionary-type
+  // bucket, after «ورد في» (hence the genitive duals).
+  const TERMINOLOGY_FORMS = { one: 'معجم مصطلحات واحد', two: 'معجمي مصطلحات', few: 'معاجم مصطلحات', many: 'معجم مصطلحات', hundred: 'معجم مصطلحات' };
+  const LANGUAGE_FORMS = { one: 'معجم لغوي واحد', two: 'معجمين لغويين', few: 'معاجم لغوية', many: 'معجمًا لغويًا', hundred: 'معجم لغوي' };
+  const THESAURUS_FORMS = { one: 'مسرد وب واحد', two: 'مسردي وب', few: 'مسارد وب', many: 'مسرد وب', hundred: 'مسرد وب' };
   // Fallback for dictionaries not yet classified with a dict_type.
-  const GENERIC_FORMS = { one: 'معجم واحد', two: 'معجمين', few: 'معاجم', many: 'معجما' };
+  const GENERIC_FORMS = { one: 'معجم واحد', two: 'معجمين', few: 'معاجم', many: 'معجمًا', hundred: 'معجم' };
 
-  const formatCountClause = (count, forms) => {
-    if (count === 1) return forms.one;
-    if (count === 2) return forms.two;
-    if (count <= 10) return `${count} ${forms.few}`;
-    return `${count} ${forms.many}`;
-  };
+  const formatCountClause = formatCount;
 
   const formatDictionaryCount = (occurences) => {
     if (occurences.length === 0) return 'لم يرد في أي معجم';

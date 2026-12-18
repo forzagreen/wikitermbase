@@ -13,6 +13,7 @@
 import { Component, useEffect, useRef, useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink } from 'lucide-react';
 import FaalIcon from './FaalIcon';
+import { formatCount } from '../arabicCount';
 import {
   arSensesReviewUrl,
   arSensesSearchUrl,
@@ -169,12 +170,10 @@ const Conjugation = ({ root, patterns }) => {
 };
 
 // Arabic count agreement for "N senses".
+const SENSE_FORMS = { one: 'معنى واحد', two: 'معنيان', few: 'معانٍ', many: 'معنًى', hundred: 'معنى' };
 const senseCountLabel = (count) => {
   if (count === 0) return 'بلا معانٍ';
-  if (count === 1) return 'معنى واحد';
-  if (count === 2) return 'معنيان';
-  if (count <= 10) return `${count} معانٍ`;
-  return `${count} معنى`;
+  return formatCount(count, SENSE_FORMS);
 };
 
 const Senses = ({ lexemes, root }) => {
@@ -427,11 +426,14 @@ const RootVerbs = ({ root, verbs }) => {
 };
 
 // Arabic count agreement for "N possible vocalizations".
-const readingCountLabel = (count) => {
-  if (count === 2) return 'ضبطان مُحتمَلان';
-  if (count <= 10) return `${count} ضبوط مُحتمَلة`;
-  return `${count} ضبطًا مُحتمَلا`;
+const READING_FORMS = {
+  one: 'ضبط مُحتمَل واحد',
+  two: 'ضبطان مُحتمَلان',
+  few: 'ضبوط مُحتمَلة',
+  many: 'ضبطًا مُحتمَلًا',
+  hundred: 'ضبط مُحتمَل',
 };
+const readingCountLabel = (count) => formatCount(count, READING_FORMS);
 
 const Dash = () => <span className="text-gray-400">—</span>;
 

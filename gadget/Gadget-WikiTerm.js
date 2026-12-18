@@ -75,19 +75,15 @@
 			ICON_PATHS[ dir ] + '</svg>';
 	}
 
-	// Arabic count agreement: 1 = bare singular, 2 = dual, 3–10 = plural,
-	// 11+ = singular tamyiz.
+	// Arabic count agreement, by the last two digits: 1 = bare singular,
+	// 2 = dual, x03–x10 = plural, x11–x99 = accusative singular, else
+	// (100, 101, 102…) genitive singular.
 	function formatDictionaryCount( count ) {
-		if ( count === 1 ) {
-			return 'معجم واحد';
+		const rest = count % 100;
+		if ( count < 3 ) {
+			return count === 1 ? 'معجم واحد' : 'معجمان';
 		}
-		if ( count === 2 ) {
-			return 'معجمان';
-		}
-		if ( count <= 10 ) {
-			return count + ' معاجم';
-		}
-		return count + ' معجما';
+		return count + ( rest > 10 ? ' معجمًا' : rest > 2 ? ' معاجم' : ' معجم' );
 	}
 
 	// A page is cited for every source but web glossaries («مسرد وب»): a
@@ -253,7 +249,7 @@
 				return;
 			}
 			if ( query.length > MAX_QUERY_LENGTH ) {
-				this.showNotice( 'يرجى إدخال ' + MAX_QUERY_LENGTH + ' حرفًا على الأكثر للبحث.' );
+				this.showNotice( 'يرجى إدخال ' + MAX_QUERY_LENGTH + ' حرف على الأكثر للبحث.' );
 				return;
 			}
 

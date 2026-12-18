@@ -75,7 +75,8 @@ def setup_sentry():
 setup_sentry()
 
 APP_DESCRIPTION = """
-Read-only, public, unauthenticated API powering [WikiTermBase](https://wikitermbase.toolforge.org)
+Read-only, public, unauthenticated API powering [البستاني (Al-Bustani)](https://wikitermbase.toolforge.org)
+and the «مسرد الويكي» gadget of Arabic Wikipedia
 — a multilingual (Arabic / English / French) terminology lookup service designed to
 standardise vocabulary on [Arabic Wikipedia](https://ar.wikipedia.org/wiki/ويكيبيديا:مسرد_الويكي).
 

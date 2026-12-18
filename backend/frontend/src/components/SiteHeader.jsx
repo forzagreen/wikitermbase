@@ -26,7 +26,9 @@ const navLinkClasses = ({ isActive }) =>
       : 'text-gray-700 hover:bg-gray-200 dark:text-gray-200 dark:hover:bg-gray-700'
   }`;
 
-const SiteHeader = ({ title }) => {
+// `subtitle` (the home page's «مدونة المصطلح العربي») is a smaller line
+// under the title, inside the same <h1>.
+const SiteHeader = ({ title, subtitle }) => {
   const onToolsPage = useLocation().pathname === '/tools';
   return (
   <header className="bg-white shadow-md dark:bg-gray-800">
@@ -39,6 +41,11 @@ const SiteHeader = ({ title }) => {
         </Link>
         <h1 className="order-last w-full sm:order-none sm:w-auto text-2xl sm:text-3xl font-bold text-center">
           {title}
+          {subtitle && (
+            <span className="block mt-1 text-sm sm:text-base font-medium text-gray-600 dark:text-gray-300">
+              {subtitle}
+            </span>
+          )}
         </h1>
         <nav aria-label="التنقل في الموقع" className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
           {NAV_ITEMS.map(({ to, icon: Icon, label, title: linkTitle }) => (

@@ -235,15 +235,18 @@ toolforge webservice --backend=kubernetes python3.13 stop || true
 toolforge build start https://github.com/forzagreen/wikitermbase
 toolforge build show   # wait until status is ok(Succeeded)
 
-# Start the Build Service webservice
-toolforge webservice buildservice start --mount=none
+# Start the webservice job (a Toolforge jobs webservice job named `webservice`,
+# which runs the Procfile's `web` process on port 8000)
+toolforge jobs run --webservice --image tool-wikitermbase/tool-wikitermbase:latest --mount none --cpu 1 --mem 2Gi
 ```
 
-Test: `https://wikitermbase.toolforge.org/api/v1/stats`. Logs: `toolforge webservice buildservice logs -f`.
+Test: `https://wikitermbase.toolforge.org/api/v1/stats`. Logs: `toolforge jobs logs webservice -f`. Details: `toolforge jobs show webservice`.
+
+The site ran as `toolforge webservice buildservice start --mount=none` until 2026-12-19, when it moved to a webservice job because `toolforge webservice` is being deprecated ([Help:Toolforge/Running jobs](https://wikitech.wikimedia.org/wiki/Help:Toolforge/Running_jobs), [T431421](https://phabricator.wikimedia.org/T431421)). Only one webservice may hold the domain, so `toolforge webservice start` would now fail with a conflict; and never `toolforge jobs flush` or `jobs load` without `--job`, they would delete the webservice job too.
 
 #### Updating the Codebase
 
-Code deploys are automated. On push to `main`, the `deploy-code` job in [.github/workflows/ci.yml](.github/workflows/ci.yml) SSHs into the bastion and runs `toolforge build start` + `toolforge webservice buildservice restart`. Markdown-only and data-only changes skip the rebuild. Manual re-deploy: Actions tab → "CI" → "Run workflow" on `main`.
+Code deploys are automated. On push to `main`, the `deploy-code` job in [.github/workflows/ci.yml](.github/workflows/ci.yml) SSHs into the bastion and runs `toolforge build start` + `toolforge jobs restart webservice`, then waits for the new pod to be Ready. Markdown-only and data-only changes skip the rebuild. Manual re-deploy: Actions tab → "CI" → "Run workflow" on `main`.
 
 Include any frontend rebuild in the commit (`make build_frontend && git add backend/frontend/dist && git commit`). The Python buildpack auto-detects `uv.lock` and installs deps with `uv sync`, so committing changes to `pyproject.toml` + `uv.lock` is all that's needed when adding dependencies.
 
@@ -255,7 +258,7 @@ Manual fallback (if GitHub Actions is down):
 ssh toolforge && become wikitermbase
 toolforge build start https://github.com/forzagreen/wikitermbase
 toolforge build show   # wait until status is ok(Succeeded)
-toolforge webservice buildservice restart
+toolforge jobs restart webservice
 ```
 
 

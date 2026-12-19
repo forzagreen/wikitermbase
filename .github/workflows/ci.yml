@@ -87,15 +87,16 @@ jobs:
 
           [ "$ok" = "1" ] || { echo "[DEPLOY] Build poll timed out after 15 minutes"; exit 1; }
 
-          echo "[DEPLOY] Build succeeded; restarting webservice"
-          # The restart command waits for the new pod itself, but gives up
-          # after ~30 s ("taking quite while to restart", exit 1) or on a
-          # timeout of the Kubernetes API, while the pod (farahidi preloaded)
-          # takes longer: the site was up both times the job failed. So the
-          # new pod is judged by Kubernetes, not by the command's exit code.
+          echo "[DEPLOY] Build succeeded; restarting the webservice job"
+          # The site runs as a Toolforge jobs webservice job named
+          # `webservice` (`toolforge jobs run --webservice`, since 2026-12-19;
+          # `toolforge webservice` is being deprecated). Its pods pull :latest
+          # on every start (imagePullPolicy: Always), so a restart deploys the
+          # image just built. `jobs restart` does not wait for the new pod,
+          # which takes a minute or more (farahidi preloaded), so the new pod
+          # is judged by Kubernetes, not by the command's exit code.
           new_pod_ready() {
-            kubectl get pods -o json | jq -e --arg since "$1" '[.items[]
-              | select(.metadata.name | startswith("wikitermbase-"))
+            kubectl get pods -l app.kubernetes.io/name=webservice -o json | jq -e --arg since "$1" '[.items[]
               | select(.metadata.creationTimestamp >= $since)
               | select(any(.status.conditions[]?; .type == "Ready" and .status == "True"))
               ] | length > 0' >/dev/null 2>&1
@@ -103,7 +104,7 @@ jobs:
           ready=0
           for attempt in 1 2; do
             since=$(date -u -d '-30 seconds' +%Y-%m-%dT%H:%M:%SZ)
-            toolforge webservice buildservice restart ||
+            toolforge jobs restart webservice ||
               echo "[DEPLOY] The restart command exited with $?; waiting for the pod"
             for i in $(seq 1 30); do
               if new_pod_ready "$since"; then ready=1; break; fi

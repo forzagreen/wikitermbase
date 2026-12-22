@@ -417,6 +417,42 @@ def test_search_terms_links_pages_to_the_scan(monkeypatch):
         assert "dictionary_page_offset" not in term
 
 
+SCAN_PAGE = "https://archive.org/details/KHT2018ENAR/page/n855/mode/1up"
+
+
+@pytest.mark.parametrize(
+    "row, expected",
+    [
+        # No offset fits the whole scan: each term has its own link.
+        ({"page": 814, "uri": SCAN_PAGE}, SCAN_PAGE),
+        # It is exact, so it wins over the dictionary's offset.
+        (
+            {
+                "page": 814,
+                "uri": SCAN_PAGE,
+                "dictionary_archive_org_url": "https://archive.org/details/KHT2018ENAR",
+                "dictionary_page_offset": 26,
+            },
+            SCAN_PAGE,
+        ),
+        # No printed page to put the link on.
+        ({"page": None, "uri": SCAN_PAGE}, None),
+        # A term's entry on a website, or a scan without the page.
+        ({"page": 5, "uri": "https://siwar.ksaa.gov.sa/e/000206eb"}, None),
+        ({"page": 5, "uri": "https://archive.org/details/KHT2018ENAR"}, None),
+        ({"page": 5, "uri": None}, None),
+    ],
+)
+def test_search_terms_links_pages_with_the_term_uri(monkeypatch, row, expected):
+    rows = [{"id": 1, "english": "telescope", "relevance": 1.0, **row}]
+    monkeypatch.setattr(
+        "app.execute_with_retry", lambda query, params=None: FakeResult(rows)
+    )
+    (term,) = search_terms_mariadb('"telescope"')
+    assert term.get("page_url") == expected
+    assert term.get("uri") == row["uri"]
+
+
 def test_query_matches_term_exact_arabic_part():
     term = {"arabic": "تلسكوب، مِقْراب", "english": "telescope"}
     assert query_matches_term(term, "مقراب") is True

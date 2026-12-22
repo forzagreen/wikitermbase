@@ -193,9 +193,10 @@
 	text-decoration: underline;
 }
 
+/* Above the top of the tree, which a search keeps. */
 .dg-empty {
 	margin: 0;
-	padding: 40px 16px;
+	padding: 12px 16px 0;
 	color: var( --color-subtle, #54595d );
 	text-align: center;
 }

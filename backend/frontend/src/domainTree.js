@@ -11,6 +11,11 @@
 // The branch that gathers what the tree's editors have not placed yet.
 export const UNPLACED = '_unplaced';
 
+// The depth of the third column, the one of «الهندسة التطبيقية»: the top of
+// the tree, which fits on one screen. Folding stops there, and a search keeps
+// the tree down to it whatever it finds, so that what it found stays in place.
+export const TOP_DEPTH = 2;
+
 // Text as the search compares it: no diacritics, one spelling per letter.
 export const foldText = (text) =>
   String(text ?? '')

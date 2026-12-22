@@ -418,6 +418,7 @@ def test_search_terms_links_pages_to_the_scan(monkeypatch):
 
 
 SCAN_PAGE = "https://archive.org/details/KHT2018ENAR/page/n855/mode/1up"
+PDF = "https://arabacademy-sy.org/uploads/academy_publication/books/quality-dic.pdf"
 
 
 @pytest.mark.parametrize(
@@ -435,6 +436,10 @@ SCAN_PAGE = "https://archive.org/details/KHT2018ENAR/page/n855/mode/1up"
             },
             SCAN_PAGE,
         ),
+        # A page of the PDF on the publisher's site.
+        ({"page": 4, "uri": f"{PDF}#page=4"}, f"{PDF}#page=4"),
+        # The PDF without the page.
+        ({"page": 4, "uri": PDF}, None),
         # No printed page to put the link on.
         ({"page": None, "uri": SCAN_PAGE}, None),
         # A term's entry on a website, or a scan without the page.

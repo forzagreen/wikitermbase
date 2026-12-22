@@ -225,6 +225,9 @@ def execute_with_retry(query, params=None, max_retries=RETRY_COUNT):
         session.close()
 
 
+ARCHIVE_PAGE_URL = re.compile(r"https://archive\.org/details/.+/page/n\d+(/|$)")
+
+
 def search_terms_mariadb(
     query_text: str, include_descriptions: bool = True
 ) -> list[dict]:
@@ -271,9 +274,23 @@ def search_terms_mariadb(
             term.pop("dictionary_page_offset", None),
             term.get("page"),
         )
+        # The term's own link to the scan is exact, the offset may drift.
+        if term.get("page") is not None and is_archive_page_url(term.get("uri")):
+            page_url = term["uri"]
         if page_url:
             term["page_url"] = page_url
     return terms
+
+
+def is_archive_page_url(uri: str | None) -> bool:
+    """Whether a term's `uri` is a page of an archive.org scan.
+
+    arabterm stores one per term, instead of `archive_org_url` / `page_offset`
+    on the dictionary, when no single offset fits the scan (unnumbered plates
+    in the middle of khatib_scientific_technical, for example). Other `uri`s
+    are the term's entry on a website.
+    """
+    return bool(uri and ARCHIVE_PAGE_URL.match(uri))
 
 
 def archive_page_url(

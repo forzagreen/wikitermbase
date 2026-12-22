@@ -59,7 +59,7 @@ jobs:
         # SSH fingerprints: https://wikitech.wikimedia.org/wiki/Help:SSH_Fingerprints/login.toolforge.org
         fingerprint: SHA256:BOuOp0PJ5hHLM5YD30nCLAETdO6VpzCPvTqOU/dKNTc
         request_pty: true
-        command_timeout: 15m
+        command_timeout: 30m
         script: |
           become wikitermbase bash << 'EOF'
           set -euo pipefail
@@ -89,35 +89,58 @@ jobs:
 
           echo "[DEPLOY] Build succeeded; restarting the webservice job"
           # The site runs as a Toolforge jobs webservice job named
-          # `webservice` (`toolforge jobs run --webservice`, since 2026-12-19;
-          # `toolforge webservice` is being deprecated). Its pods pull :latest
-          # on every start (imagePullPolicy: Always), so a restart deploys the
-          # image just built. `jobs restart` does not wait for the new pod,
-          # which takes a minute or more (farahidi preloaded), so the new pod
-          # is judged by Kubernetes, not by the command's exit code.
-          new_pod_ready() {
-            kubectl get pods -l app.kubernetes.io/name=webservice -o json | jq -e --arg since "$1" '[.items[]
-              | select(.metadata.creationTimestamp >= $since)
-              | select(any(.status.conditions[]?; .type == "Ready" and .status == "True"))
-              ] | length > 0' >/dev/null 2>&1
-          }
-          ready=0
-          for attempt in 1 2; do
-            since=$(date -u -d '-30 seconds' +%Y-%m-%dT%H:%M:%SZ)
-            toolforge jobs restart webservice ||
-              echo "[DEPLOY] The restart command exited with $?; waiting for the pod"
-            for i in $(seq 1 30); do
-              if new_pod_ready "$since"; then ready=1; break; fi
-              echo "  [$i/30] new pod not ready yet"
-              sleep 10
-            done
-            [ "$ready" = "1" ] && break
-            echo "[DEPLOY] No new pod ready after 5 minutes (attempt $attempt)"
-            kubectl get pods || true
-          done
-          [ "$ready" = "1" ] || { echo "[DEPLOY] The webservice did not come back"; exit 1; }
+          # `webservice` (`toolforge jobs run --webservice --replicas 2`).
+          # Its pods pull :latest on every start (imagePullPolicy: Always), so
+          # a restart deploys the image just built.
+          #
+          # The two replicas are what keeps the site up meanwhile. The jobs
+          # framework gives a job of one replica the `Recreate` strategy: the
+          # old pod is stopped first and the new one needs ~3 minutes to be
+          # Ready (farahidi preloaded), 3 minutes of 503 at every deploy. From
+          # two replicas it is `RollingUpdate`: a new pod has to be Ready
+          # before an old one is stopped.
+          deployment() { kubectl get deployment webservice -o json | jq -r "$1"; }
+          strategy=$(deployment .spec.strategy.type)
+          [ "$strategy" = "RollingUpdate" ] ||
+            echo "[DEPLOY] WARNING: the job has one replica (strategy $strategy): the site goes down during this restart. See CLAUDE.md, 'Deployment automation'"
 
-          echo "[DEPLOY] New pod ready; checking the site"
+          # Ask the site every 5 s while the pods are replaced: a deploy must
+          # not show from outside.
+          failures=$(mktemp)
+          ( while :; do
+              curl -fsS -o /dev/null --max-time 10 https://wikitermbase.toolforge.org/api/v1/stats 2>/dev/null ||
+                date -u +%H:%M:%S >> "$failures"
+              sleep 5
+            done ) &
+          watcher=$!
+          trap 'kill "$watcher" 2>/dev/null || true' EXIT
+
+          # `jobs restart` only stamps the pod template and returns; whether
+          # it took is read off the deployment, not off its exit code.
+          generation=$(deployment .metadata.generation)
+          toolforge jobs restart webservice ||
+            echo "[DEPLOY] The restart command exited with $?"
+          [ "$(deployment .metadata.generation)" != "$generation" ] ||
+            { echo "[DEPLOY] The restart did not reach the deployment"; exit 1; }
+
+          # Returns once every pod is a new one and Ready. If a new pod never
+          # gets there, the old ones keep serving: the deploy fails, the site
+          # does not.
+          if ! kubectl rollout status deployment/webservice --timeout=15m; then
+            echo "[DEPLOY] The new pods did not become ready"
+            kubectl get pods || true
+            exit 1
+          fi
+
+          kill "$watcher" 2>/dev/null || true
+          wait "$watcher" 2>/dev/null || true
+          if [ -s "$failures" ]; then
+            echo "[DEPLOY] WARNING: the site did not answer at (UTC): $(tr '\n' ' ' < "$failures")"
+          else
+            echo "[DEPLOY] The site answered during the whole rollout"
+          fi
+
+          echo "[DEPLOY] Rollout complete; checking the site"
           for i in $(seq 1 12); do
             if curl -fsS -o /dev/null --max-time 20 https://wikitermbase.toolforge.org/api/v1/stats; then
               echo "[DEPLOY] Done"

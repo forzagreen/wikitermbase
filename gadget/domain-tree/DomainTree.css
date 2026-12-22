@@ -1,0 +1,208 @@
+/* شجرة المجالات: أنماط الرسم التفاعلي (DomainTree.js).
+   The colours are the skin's own variables, so night mode follows. */
+
+.dg-app {
+	font-size: 13px;
+	line-height: 1;
+}
+
+.dg-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.dg-search,
+.dg-button {
+	box-sizing: border-box;
+	border: 1px solid var( --border-color-base, #a2a9b1 );
+	border-radius: 4px;
+	background: var( --background-color-base, #fff );
+	color: var( --color-base, #202122 );
+	font: inherit;
+	font-size: 14px;
+	line-height: 1.4;
+}
+
+.dg-search {
+	width: 20em;
+	max-width: 100%;
+	padding: 4px 8px;
+}
+
+.dg-button {
+	padding: 4px 10px;
+	cursor: pointer;
+}
+
+.dg-button:hover,
+.dg-pill:hover,
+.dg-fold:hover {
+	border-color: var( --color-progressive, #36c );
+}
+
+.dg-button[ hidden ] {
+	display: none;
+}
+
+.dg-canvas {
+	overflow-x: auto;
+	border: 1px solid var( --border-color-subtle, #c8ccd1 );
+	border-radius: 8px;
+	background: var( --background-color-base, #fff );
+}
+
+.dg-stage {
+	position: relative;
+}
+
+.dg-stage svg {
+	position: absolute;
+	top: 0;
+	left: 0;
+}
+
+.dg-edge {
+	fill: none;
+	stroke: var( --border-color-base, #a2a9b1 );
+	stroke-width: 1.5;
+}
+
+.dg-edge-leaf {
+	stroke: var( --border-color-subtle, #c8ccd1 );
+}
+
+.dg-edge-link {
+	stroke: var( --color-subtle, #54595d );
+	stroke-width: 1.25;
+	stroke-dasharray: 4 4;
+}
+
+.dg-pill,
+.dg-fold,
+.dg-leaf,
+.dg-more {
+	position: absolute;
+	box-sizing: border-box;
+	margin: 0;
+	font: inherit;
+	line-height: 1;
+	white-space: nowrap;
+}
+
+.dg-pill {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	height: 26px;
+	padding: 0 10px;
+	border: 1px solid var( --border-color-base, #a2a9b1 );
+	border-radius: 13px;
+	background: var( --background-color-base, #fff );
+	color: var( --color-base, #202122 );
+	cursor: pointer;
+}
+
+.dg-pill-empty {
+	border-style: dashed;
+	color: var( --color-subtle, #72777d );
+}
+
+.dg-pill-on,
+.dg-pill-on:hover {
+	border-color: var( --color-progressive, #36c );
+	background: var( --color-progressive, #36c );
+	color: #fff;
+}
+
+.dg-name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	/* Arabic letters are cut at the top by a line-height of 1. */
+	line-height: 1.6;
+}
+
+.dg-count {
+	flex: none;
+	color: var( --color-subtle, #72777d );
+	font-size: 11px;
+}
+
+.dg-pill-on .dg-count {
+	color: #fff;
+	opacity: 0.8;
+}
+
+.dg-dim {
+	opacity: 0.4;
+}
+
+.dg-fold {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	min-width: 16px;
+	height: 16px;
+	padding: 0 2px;
+	border: 1px solid var( --border-color-base, #a2a9b1 );
+	border-radius: 8px;
+	background: var( --background-color-base, #fff );
+	color: var( --color-subtle, #54595d );
+	font-size: 10px;
+	cursor: pointer;
+}
+
+.dg-leaf {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 26px;
+	padding: 0 6px;
+	border-radius: 4px;
+	color: var( --color-base, #202122 );
+	text-decoration: none;
+}
+
+.dg-leaf:hover {
+	background: var( --background-color-progressive-subtle, #eaf3ff );
+	color: var( --color-progressive, #36c );
+	text-decoration: none;
+}
+
+.dg-dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var( --color-subtle, #72777d );
+}
+
+.dg-more {
+	height: 26px;
+	padding: 0 8px;
+	border: 0;
+	background: none;
+	color: var( --color-progressive, #36c );
+	cursor: pointer;
+}
+
+.dg-more:hover {
+	text-decoration: underline;
+}
+
+.dg-empty {
+	margin: 0;
+	padding: 40px 16px;
+	color: var( --color-subtle, #54595d );
+	text-align: center;
+}
+
+.dg-note {
+	margin: 6px 0 0;
+	color: var( --color-subtle, #54595d );
+	font-size: 12px;
+	line-height: 1.5;
+}

@@ -7,8 +7,16 @@ import SiteFooter from './SiteFooter';
 import DictionaryFilters from './DictionaryFilters';
 import { appendFilters, filtersFromParams } from '../filters';
 import DomainTags from './DomainTags';
-import { fetchDicts, fetchStats } from '../api';
+import DomainTree from './DomainTree';
+import { fetchDicts, fetchDomainTree, fetchStats } from '../api';
+import { DICTIONARY_FORMS, formatCount } from '../arabicCount';
 import { DICT_TYPES } from '../dictTypes';
+import { indexTree, matchDictionaries } from '../domainTree';
+
+const VIEWS = [
+  { id: 'list', label: 'قائمة' },
+  { id: 'tree', label: 'شجرة المجالات' },
+];
 
 const Dictionaries = () => {
   const [dictionaries, setDictionaries] = useState([]);
@@ -25,6 +33,38 @@ const Dictionaries = () => {
     appendFilters(params, next);
     setSearchParams(params, { replace: true });
   };
+
+  // «شجرة المجالات» (`?view=tree`) shows the dictionaries on the tree of
+  // domains instead of under the filters; `&node=` is the branch selected in
+  // it. Each view has its own parameters: switching drops the other's.
+  const view = searchParams.get('view') === 'tree' ? 'tree' : 'list';
+  const selectedNode = searchParams.get('node');
+  const [tree, setTree] = useState(null);
+  const [treeError, setTreeError] = useState(false);
+  const [treeQuery, setTreeQuery] = useState('');
+  const selectView = (next) => setSearchParams(next === 'tree' ? { view: 'tree' } : {});
+  const selectNode = (id) =>
+    setSearchParams(id ? { view: 'tree', node: id } : { view: 'tree' }, { replace: true });
+  useEffect(() => {
+    if (view !== 'tree' || tree) return;
+    setTreeError(false);
+    fetchDomainTree()
+      .then(setTree)
+      .catch(() => setTreeError(true));
+  }, [view, tree]);
+  const treeIndex = useMemo(
+    () => (tree && dictionaries.length > 0 ? indexTree(tree, dictionaries) : null),
+    [tree, dictionaries],
+  );
+  const treeMatches = useMemo(
+    () => (treeIndex ? matchDictionaries(treeIndex, treeQuery) : null),
+    [treeIndex, treeQuery],
+  );
+  const treeNode = treeIndex?.nodes.get(selectedNode) ?? null;
+  // The cards under the tree: the dictionaries of the selected branch, of the
+  // search, or of both. None while the tree has nothing chosen in it: all the
+  // dictionaries are in the other view.
+  const treeNarrowed = Boolean(treeNode) || treeMatches !== null;
 
   // A dictionary of any of the selected domains, and of any of the selected
   // types, qualifies.
@@ -61,11 +101,18 @@ const Dictionaries = () => {
   }, [dictionaries, filters]);
 
   const shown = useMemo(
-    () => dictionaries.filter((dict) => inDomains(dict) && inTypes(dict)),
+    () => {
+      if (view === 'list') return dictionaries.filter((dict) => inDomains(dict) && inTypes(dict));
+      if (!treeNarrowed) return [];
+      const within = treeNode ? treeIndex.dictionariesBelow(treeNode.id) : null;
+      return dictionaries.filter(
+        (dict) => (!within || within.has(dict.id)) && (!treeMatches || treeMatches.has(dict.id)),
+      );
+    },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dictionaries, filters]
+    [dictionaries, filters, view, treeIndex, treeNode, treeMatches]
   );
-  const filtered = shown.length !== dictionaries.length;
+  const filtered = view === 'list' ? shown.length !== dictionaries.length : treeNarrowed;
   // A click on a card's tag narrows the list to it, a second one widens it.
   const toggleOne = (key, slug) =>
     selectFilters({
@@ -121,7 +168,7 @@ const Dictionaries = () => {
       <SiteHeader title="قائمة المعاجم" />
 
       {/* Content */}
-      <div className="max-w-6xl mx-auto mt-8 px-4 pb-12 w-full">
+      <div className="max-w-6xl mx-auto mt-8 px-4 w-full">
         {/* Stats */}
         {!loading && !error && (
           <div className="mb-6 text-center">
@@ -159,8 +206,71 @@ const Dictionaries = () => {
           </div>
         )}
 
-        {/* Domain and type filters */}
+        {/* List or tree */}
         {!loading && !error && (
+          <div className="mb-5 flex justify-center">
+            <div
+              role="group"
+              aria-label="طريقة العرض"
+              className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+            >
+              {VIEWS.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => selectView(id)}
+                  aria-pressed={view === id}
+                  className={`px-4 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-blue-500 ${
+                    view === id
+                      ? 'bg-blue-600 text-white'
+                      : 'text-gray-700 hover:bg-gray-100 dark:text-gray-200 dark:hover:bg-gray-700'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* The tree of domains, wider than the cards: it has up to eight
+          columns. */}
+      {!loading && !error && view === 'tree' && (
+        <div className="mx-auto mb-8 w-full max-w-[1500px] px-4">
+          {treeError && (
+            <div className="rounded border border-red-400 bg-red-100 px-4 py-3 text-red-700" role="alert">
+              حدث خطأ في تحميل شجرة المجالات
+            </div>
+          )}
+          {!treeError && !treeIndex && <p className="py-12 text-center text-lg">جارٍ التحميل...</p>}
+          {treeIndex && (
+            <DomainTree
+              index={treeIndex}
+              source={tree.source}
+              selected={treeNode?.id ?? null}
+              onSelect={selectNode}
+              query={treeQuery}
+              onQuery={setTreeQuery}
+              matches={treeMatches}
+            />
+          )}
+        </div>
+      )}
+
+      <div className="max-w-6xl mx-auto px-4 pb-12 w-full">
+        {!loading && !error && view === 'tree' && treeIndex && (
+          <p className="mb-4 text-sm text-gray-600 dark:text-gray-300">
+            {!treeNarrowed
+              ? 'اختر فرعًا من الشجرة، أو ابحث فيها، لعرض بطاقات معاجمه هنا.'
+              : shown.length === 0
+                ? 'لا معجم هنا بعد.'
+                : `${treeNode ? `فرع «${treeNode.name_arabic}»: ` : ''}${formatCount(shown.length, DICTIONARY_FORMS)}`}
+          </p>
+        )}
+
+        {/* Domain and type filters */}
+        {!loading && !error && view === 'list' && (
           <DictionaryFilters
             className="mb-6"
             domains={facets.domains}

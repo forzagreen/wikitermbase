@@ -34,3 +34,7 @@ export const fetchDicts = () =>
 // The domains that tag the dictionaries, the one of most dictionaries first.
 export const fetchDomains = () =>
   fetchOnce('/api/v1/domains', (data) => (Array.isArray(data?.domains) ? data.domains : []));
+
+// The tree the domains are arranged in, with the dictionaries on its branches:
+// { source, nodes, unplaced_domains, unplaced_dictionaries, warnings }.
+export const fetchDomainTree = () => fetchOnce('/api/v1/domains/tree', (data) => data);

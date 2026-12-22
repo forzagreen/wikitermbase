@@ -23,6 +23,11 @@ run:
 wikidata_stats:
 	uv run python -u backend/wikidata_stats.py
 
+# Retrieve the tree of domains from its wiki page into backend/data/domain_tree.wiki. The site
+# never reads the page itself. Preview: uv run python backend/fetch_domain_tree.py --dry-run
+fetch_domain_tree:
+	uv run python backend/fetch_domain_tree.py
+
 build_frontend:
 	cd backend/frontend && npm install && npm run build
 

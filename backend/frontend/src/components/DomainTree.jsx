@@ -17,7 +17,7 @@
 // site serves a copy; where a dictionary goes is its main subject on
 // Wikidata. Nothing of either is decided here. Layout and search are in
 // domainTree.js.
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Search, X } from 'lucide-react';
 import { DICTIONARY_FORMS, TERM_FORMS, formatCount } from '../arabicCount';
 import { DICT_TYPES } from '../dictTypes';
@@ -55,10 +55,14 @@ const folded = (index) =>
 // id or null.
 const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches }) => {
   // The whole tree is some 1300 px wide and taller still: a phone starts
-  // with the branches folded.
-  const [collapsed, setCollapsed] = useState(() =>
-    window.matchMedia('(max-width: 767px)').matches ? folded(index) : new Set(),
-  );
+  // with the branches folded, except the way down to the branch a link
+  // (`&node=`) opens the page on.
+  const [collapsed, setCollapsed] = useState(() => {
+    if (!window.matchMedia('(max-width: 767px)').matches) return new Set();
+    const start = folded(index);
+    for (let id = selected; index.nodes.has(id); id = index.nodes.get(id).parents[0]) start.delete(id);
+    return start;
+  });
   // Branches whose dictionaries are all shown, past LEAVES.
   const [unfolded, setUnfolded] = useState(() => new Set());
   const searching = matches !== null;
@@ -113,6 +117,26 @@ const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches
     [index, matches, collapsed, unfolded, open],
   );
 
+  // The graph is wider than a phone: the selected branch is brought into
+  // view sideways, with its own dictionaries on its left as far as they fit
+  // beside it. The page itself is not scrolled.
+  const scroller = useRef(null);
+  useEffect(() => {
+    const box = scroller.current;
+    const pill = box?.querySelector('button[aria-pressed="true"]');
+    const branch = layout.items.find((item) => item.kind === 'branch' && item.id === selected);
+    if (!pill || !branch) return;
+    const frame = box.getBoundingClientRect();
+    const at = pill.getBoundingClientRect();
+    const edge = branch.right + branch.width;
+    const leaves = layout.items.filter((item) => item.kind !== 'branch' && item.parent === selected);
+    const wanted = Math.max(0, ...leaves.map((leaf) => leaf.right + leaf.width + 8 - edge));
+    const room = Math.max(0, Math.min(wanted, frame.width - at.width - 16));
+    if (at.left < frame.left + room) box.scrollLeft -= frame.left + room - at.left;
+    else if (at.right > frame.right) box.scrollLeft += at.right - frame.right;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selected]);
+
   const toggle = (set, update, id) => {
     const next = new Set(set);
     if (next.has(id)) next.delete(id);
@@ -163,7 +187,10 @@ const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches
         )}
       </div>
 
-      <div className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800">
+      <div
+        ref={scroller}
+        className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
+      >
         {empty ? (
           <p className="px-4 py-10 text-center text-gray-500 dark:text-gray-400">
             لا يوجد معجم يطابق البحث.

@@ -8,8 +8,10 @@
 //   dictionaries cover, and the gaps are worth seeing.
 // - A click on a branch selects it: its dictionaries, and those of the
 //   branches under it, appear as leaves, and the page lists them as cards.
-// - Typing in the search box keeps the branches that hold a matching
-//   dictionary, with those dictionaries as leaves.
+// - Typing in the search box, or narrowing with the filters above the tree
+//   (`matches`), keeps the branches that hold a matching dictionary, with
+//   those dictionaries as leaves. The top of the tree (TOP_DEPTH) stays too,
+//   dimmed where nothing matches: what was found is seen in its place.
 // - A branch written under two parents is drawn under the first; a dashed
 //   line joins it to the other.
 //
@@ -21,7 +23,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, Search, X } from 'lucide-react';
 import { DICTIONARY_FORMS, TERM_FORMS, formatCount } from '../arabicCount';
 import { DICT_TYPES } from '../dictTypes';
-import { layoutTree, relatives } from '../domainTree';
+import { TOP_DEPTH, layoutTree, relatives } from '../domainTree';
 
 // Dictionaries shown on one branch before «+N».
 const LEAVES = 6;
@@ -46,13 +48,13 @@ const STROKE = {
 const folded = (index) =>
   new Set(
     [...index.nodes.values()]
-      .filter((node) => node.depth >= 2 && node.children.length > 0)
+      .filter((node) => node.depth >= TOP_DEPTH && node.children.length > 0)
       .map((node) => node.id),
   );
 
 // index: indexTree() of the tree and the dictionaries. matches: the ids the
-// search keeps (matchDictionaries), null without a search. selected: a branch
-// id or null.
+// search and the filters keep, null when nothing narrows the tree. selected:
+// a branch id or null.
 const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches }) => {
   // The whole tree is some 1300 px wide and taller still: a phone starts
   // with the branches folded, except the way down to the branch a link
@@ -99,7 +101,14 @@ const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches
   const layout = useMemo(
     () =>
       layoutTree(index, {
-        visible: (id) => !searching || count(id) > 0,
+        // A search keeps the top of the tree and, further down, the branches
+        // where it found something. «غير مصنّف» is no part of the tree: it
+        // shows only for what is found in it.
+        visible: (id) => {
+          if (!searching || count(id) > 0) return true;
+          const node = index.nodes.get(id);
+          return node.depth <= TOP_DEPTH && !node.unplaced;
+        },
         // A search opens every branch it keeps, whatever was folded.
         expanded: (id) => searching || !collapsed.has(id),
         leaves: (id) => {
@@ -149,7 +158,7 @@ const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches
     const middle = (x(x1) + x(x2)) / 2;
     return `M${x(x1)},${y1} C${middle},${y1} ${middle},${y2} ${x(x2)},${y2}`;
   };
-  const empty = layout.items.length === 0;
+  const nothingFound = searching && matches.size === 0;
 
   return (
     <section aria-label="شجرة المجالات">
@@ -187,122 +196,131 @@ const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches
         )}
       </div>
 
+      {nothingFound && (
+        <p role="status" className="mb-3 text-sm text-gray-600 dark:text-gray-300">
+          لا يوجد معجم يطابق البحث.
+        </p>
+      )}
+
       <div
         ref={scroller}
         className="overflow-x-auto rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
       >
-        {empty ? (
-          <p className="px-4 py-10 text-center text-gray-500 dark:text-gray-400">
-            لا يوجد معجم يطابق البحث.
-          </p>
-        ) : (
-          <div className="relative" style={{ width: layout.width, height: layout.height }}>
-            <svg
-              className="absolute left-0 top-0"
-              width={layout.width}
-              height={layout.height}
-              aria-hidden="true"
-            >
-              {layout.edges.map((edge) => (
-                <path
-                  key={edge.key}
-                  d={path(edge)}
-                  fill="none"
-                  strokeWidth={edge.kind === 'link' ? 1.25 : 1.5}
-                  strokeDasharray={edge.kind === 'link' ? '4 4' : undefined}
-                  className={STROKE[edge.kind]}
-                />
-              ))}
-            </svg>
+        <div className="relative" style={{ width: layout.width, height: layout.height }}>
+          <svg
+            className="absolute left-0 top-0"
+            width={layout.width}
+            height={layout.height}
+            aria-hidden="true"
+          >
+            {layout.edges.map((edge) => (
+              <path
+                key={edge.key}
+                d={path(edge)}
+                fill="none"
+                strokeWidth={edge.kind === 'link' ? 1.25 : 1.5}
+                strokeDasharray={edge.kind === 'link' ? '4 4' : undefined}
+                className={STROKE[edge.kind]}
+              />
+            ))}
+          </svg>
 
-            {layout.items.map((item) => {
-              const top = item.y - 13;
-              if (item.kind === 'more') {
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => toggle(unfolded, setUnfolded, item.parent)}
-                    style={{ right: item.right, top }}
-                    className="absolute h-[26px] rounded-full px-2 text-[13px] text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400"
-                  >
-                    +{item.count} أخرى
-                  </button>
-                );
-              }
-              if (item.kind === 'dictionary') {
-                const { dict } = item;
-                const type = DICT_TYPES[dict.dict_type];
-                const Tag = dict.arabterm_url ? 'a' : 'span';
-                return (
-                  <Tag
-                    key={item.key}
-                    {...(dict.arabterm_url
-                      ? { href: dict.arabterm_url, target: '_blank', rel: 'noopener noreferrer' }
-                      : {})}
-                    title={[dict.name_arabic, type?.label, formatCount(dict.nbr_entries ?? 0, TERM_FORMS)]
-                      .filter(Boolean)
-                      .join(' · ')}
-                    style={{ right: item.right, top, width: item.width }}
-                    className="group absolute flex h-[26px] items-center gap-1.5 rounded px-1.5 text-[13px] leading-none text-gray-700 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-200 dark:hover:bg-gray-700 dark:hover:text-blue-300"
-                  >
-                    <span className={`h-2 w-2 shrink-0 rounded-full ${type?.dot ?? 'bg-gray-400'}`} />
-                    <span className="truncate">{dict.name_arabic}</span>
-                    {dict.arabterm_url && (
-                      <ExternalLink size={12} className="shrink-0 opacity-0 group-hover:opacity-100" />
-                    )}
-                  </Tag>
-                );
-              }
-
-              const { node } = item;
-              const total = count(item.id);
-              const on = item.id === selected;
-              const dim = !searching && focus && !focus.has(item.id);
-              const folds = !searching && node.children.length > 0;
+          {layout.items.map((item) => {
+            const top = item.y - 13;
+            if (item.kind === 'more') {
               return (
-                <div key={item.key} className={dim ? 'opacity-40' : ''}>
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => toggle(unfolded, setUnfolded, item.parent)}
+                  style={{ right: item.right, top }}
+                  className="absolute h-[26px] rounded-full px-2 text-[13px] text-blue-600 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-blue-400"
+                >
+                  +{item.count} أخرى
+                </button>
+              );
+            }
+            if (item.kind === 'dictionary') {
+              const { dict } = item;
+              const type = DICT_TYPES[dict.dict_type];
+              const Tag = dict.arabterm_url ? 'a' : 'span';
+              return (
+                <Tag
+                  key={item.key}
+                  {...(dict.arabterm_url
+                    ? { href: dict.arabterm_url, target: '_blank', rel: 'noopener noreferrer' }
+                    : {})}
+                  title={[dict.name_arabic, type?.label, formatCount(dict.nbr_entries ?? 0, TERM_FORMS)]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  style={{ right: item.right, top, width: item.width }}
+                  className="group absolute flex h-[26px] items-center gap-1.5 rounded px-1.5 text-[13px] leading-none text-gray-700 hover:bg-blue-50 hover:text-blue-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:text-gray-200 dark:hover:bg-gray-700 dark:hover:text-blue-300"
+                >
+                  <span className={`h-2 w-2 shrink-0 rounded-full ${type?.dot ?? 'bg-gray-400'}`} />
+                  <span className="truncate">{dict.name_arabic}</span>
+                  {dict.arabterm_url && (
+                    <ExternalLink size={12} className="shrink-0 opacity-0 group-hover:opacity-100" />
+                  )}
+                </Tag>
+              );
+            }
+
+            const { node } = item;
+            const total = count(item.id);
+            const on = item.id === selected;
+            // Dimmed: outside the selected branch's line or, in a search,
+            // kept without a match.
+            const dim = searching ? total === 0 : focus && !focus.has(item.id);
+            const none = index.dictionariesBelow(item.id).size === 0;
+            const folds = !searching && node.children.length > 0;
+            return (
+              <div key={item.key} className={dim ? 'opacity-40' : ''}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    // Selecting a folded branch opens it: its dictionaries
+                    // are under its branches.
+                    if (!on && collapsed.has(item.id)) toggle(collapsed, setCollapsed, item.id);
+                    onSelect(on ? null : item.id);
+                  }}
+                  aria-pressed={on}
+                  title={`${node.name_arabic}: ${
+                    none
+                      ? 'لا معجم فيه بعد'
+                      : total === 0
+                        ? 'لا معجم فيه يطابق البحث'
+                        : formatCount(total, DICTIONARY_FORMS)
+                  }`}
+                  style={{ right: item.right, top, width: item.width }}
+                  className={`${PILL} ${on ? PILL_ON : none ? PILL_EMPTY : PILL_OFF}`}
+                >
+                  <span className="truncate">{node.name_arabic}</span>
+                  <span
+                    className={`shrink-0 text-[11px] tabular-nums ${on ? 'text-blue-100' : 'text-gray-400'}`}
+                  >
+                    {total}
+                  </span>
+                </button>
+                {folds && (
                   <button
                     type="button"
-                    onClick={() => {
-                      // Selecting a folded branch opens it: its dictionaries
-                      // are under its branches.
-                      if (!on && collapsed.has(item.id)) toggle(collapsed, setCollapsed, item.id);
-                      onSelect(on ? null : item.id);
-                    }}
-                    aria-pressed={on}
-                    title={`${node.name_arabic}: ${total === 0 ? 'لا معجم فيه بعد' : formatCount(total, DICTIONARY_FORMS)}`}
-                    style={{ right: item.right, top, width: item.width }}
-                    className={`${PILL} ${on ? PILL_ON : total === 0 ? PILL_EMPTY : PILL_OFF}`}
+                    onClick={() => toggle(collapsed, setCollapsed, item.id)}
+                    aria-expanded={item.hidden === 0}
+                    aria-label={
+                      item.hidden === 0
+                        ? `طيّ فروع «${node.name_arabic}»`
+                        : `بسط فروع «${node.name_arabic}» (${item.hidden})`
+                    }
+                    style={{ right: item.right + item.width + 3, top: item.y - 8 }}
+                    className="absolute flex h-4 min-w-4 items-center justify-center rounded-full border border-gray-300 bg-white px-0.5 text-[10px] leading-none text-gray-500 hover:border-blue-400 hover:text-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400"
                   >
-                    <span className="truncate">{node.name_arabic}</span>
-                    <span
-                      className={`shrink-0 text-[11px] tabular-nums ${on ? 'text-blue-100' : 'text-gray-400'}`}
-                    >
-                      {total}
-                    </span>
+                    {item.hidden === 0 ? '−' : `+${item.hidden}`}
                   </button>
-                  {folds && (
-                    <button
-                      type="button"
-                      onClick={() => toggle(collapsed, setCollapsed, item.id)}
-                      aria-expanded={item.hidden === 0}
-                      aria-label={
-                        item.hidden === 0
-                          ? `طيّ فروع «${node.name_arabic}»`
-                          : `بسط فروع «${node.name_arabic}» (${item.hidden})`
-                      }
-                      style={{ right: item.right + item.width + 3, top: item.y - 8 }}
-                      className="absolute flex h-4 min-w-4 items-center justify-center rounded-full border border-gray-300 bg-white px-0.5 text-[10px] leading-none text-gray-500 hover:border-blue-400 hover:text-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-400"
-                    >
-                      {item.hidden === 0 ? '−' : `+${item.hidden}`}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
+                )}
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">

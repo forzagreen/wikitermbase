@@ -27,6 +27,10 @@
 	var FIRST = '_first';
 	// Dictionaries shown on one branch before «+N».
 	var LEAVES = 6;
+	// The depth of the third column, the one of «الهندسة التطبيقية»: the top
+	// of the tree, which fits on one screen. Folding stops there, and a search
+	// keeps the tree down to it whatever it finds.
+	var TOP_DEPTH = 2;
 
 	// Layout, in pixels. Right to left: the roots on the right, one column
 	// per depth, one row per leaf of what is shown.
@@ -239,7 +243,7 @@
 	function folded( index ) {
 		var set = new Set();
 		index.nodes.forEach( function ( node ) {
-			if ( node.depth >= 2 && node.children.length > 0 ) {
+			if ( node.depth >= TOP_DEPTH && node.children.length > 0 ) {
 				set.add( node.id );
 			}
 		} );
@@ -429,8 +433,10 @@
 			}
 
 			var layout = layoutTree( index, {
+				// A search keeps the top of the tree and, further down, the
+				// branches where it found something.
 				visible: function ( id ) {
-					return !searching || count( id ) > 0;
+					return !searching || index.nodes.get( id ).depth <= TOP_DEPTH || count( id ) > 0;
 				},
 				// A search opens every branch it keeps, whatever was folded.
 				expanded: function ( id ) {
@@ -468,9 +474,8 @@
 			while ( canvas.firstChild ) {
 				canvas.removeChild( canvas.firstChild );
 			}
-			if ( layout.items.length === 0 ) {
+			if ( searching && state.matches.size === 0 ) {
 				canvas.appendChild( el( 'p', 'dg-empty', 'لا يوجد معجم يطابق البحث.' ) );
-				return;
 			}
 
 			var stage = el( 'div', 'dg-stage' );
@@ -526,11 +531,15 @@
 				var node = item.node;
 				var total = count( item.id );
 				var on = item.id === selected;
-				var dim = focus && !focus.has( item.id ) ? ' dg-dim' : '';
-				var pill = el( 'button', 'dg-pill' + ( on ? ' dg-pill-on' : total === 0 ? ' dg-pill-empty' : '' ) + dim );
+				var none = index.dictionariesBelow( item.id ).size === 0;
+				// Dimmed: outside the selected branch's line or, in a search,
+				// kept without a match.
+				var dim = ( searching ? total === 0 : focus && !focus.has( item.id ) ) ? ' dg-dim' : '';
+				var pill = el( 'button', 'dg-pill' + ( on ? ' dg-pill-on' : none ? ' dg-pill-empty' : '' ) + dim );
 				pill.type = 'button';
 				pill.setAttribute( 'aria-pressed', on ? 'true' : 'false' );
-				pill.title = node.name + ': ' + ( total === 0 ? 'لا معجم فيه بعد' : 'عدد المعاجم ' + total );
+				pill.title = node.name + ': ' + ( none ? 'لا معجم فيه بعد' :
+					total === 0 ? 'لا معجم فيه يطابق البحث' : 'عدد المعاجم ' + total );
 				pill.style.width = item.width + 'px';
 				pill.appendChild( el( 'span', 'dg-name', node.name ) );
 				pill.appendChild( el( 'span', 'dg-count', total ) );

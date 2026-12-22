@@ -6,7 +6,8 @@
 // counted within the other row's selection but before its own, so that the
 // other values of a row stay on offer. Several pills of a row can be on at
 // once: a dictionary with any of them qualifies; the two rows combine (a
-// dictionary must pass both). «الكل» takes a row's filter off.
+// dictionary must pass both). «الكل» takes a row's filter off. The tree view
+// has the first row only (`types={false}`).
 //
 // The search page has only the domains, on one line (DomainFilter.jsx, whose
 // pills these copy): two rows were too crowded above the results.
@@ -106,7 +107,14 @@ const TYPE_NAMES = Object.fromEntries(
 );
 
 // domains, dictTypes: [{ name_tech, name_arabic, count }]; filters: { domain: [slugs], dict_type: [slugs] }.
-const DictionaryFilters = ({ domains, dictTypes, filters, onChange, className = '' }) => {
+const DictionaryFilters = ({
+  domains,
+  dictTypes,
+  filters,
+  onChange,
+  types = true,
+  className = '',
+}) => {
   // Names of the domains the facets do not carry: a selected domain without
   // results. Only fetched in that case.
   const [domainNames, setDomainNames] = useState({});
@@ -135,14 +143,16 @@ const DictionaryFilters = ({ domains, dictTypes, filters, onChange, className = 
         selected={filters.domain}
         onChange={(next) => onChange({ ...filters, domain: next })}
       />
-      <FacetRow
-        label="حسب نوع المعجم"
-        more="أنواع أخرى"
-        items={dictTypeFacets(dictTypes)}
-        names={TYPE_NAMES}
-        selected={filters.dict_type}
-        onChange={(next) => onChange({ ...filters, dict_type: next })}
-      />
+      {types && (
+        <FacetRow
+          label="حسب نوع المعجم"
+          more="أنواع أخرى"
+          items={dictTypeFacets(dictTypes)}
+          names={TYPE_NAMES}
+          selected={filters.dict_type}
+          onChange={(next) => onChange({ ...filters, dict_type: next })}
+        />
+      )}
     </div>
   );
 };

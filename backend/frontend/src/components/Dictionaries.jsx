@@ -13,6 +13,10 @@ import { DICTIONARY_FORMS, formatCount } from '../arabicCount';
 import { DICT_TYPES } from '../dictTypes';
 import { indexTree, matchDictionaries } from '../domainTree';
 
+// The filters a view has: the tree leaves the types to the list.
+const filtersOfView = (view, filters) =>
+  view === 'tree' ? { ...filters, dict_type: [] } : filters;
+
 const VIEWS = [
   { id: 'list', label: 'قائمة' },
   { id: 'tree', label: 'شجرة المجالات' },
@@ -27,13 +31,17 @@ const Dictionaries = () => {
   // `?domain=` and `?dict_type=`, so that a list of one domain's dictionaries
   // can be shared.
   const [searchParams, setSearchParams] = useSearchParams();
-  const filters = useMemo(() => filtersFromParams(searchParams), [searchParams]);
 
   // «شجرة المجالات» (`?view=tree`) shows the dictionaries on the tree of
   // domains instead of in one list; `&node=` is the branch selected in it.
-  // The filters are those of both views: switching keeps them, and drops the
-  // branch.
+  // The domains are a filter of both views: switching keeps them, and drops
+  // the branch. The types are the list's alone: the tree has no row for them,
+  // so it ignores `?dict_type=`, and going to the tree takes it off.
   const view = searchParams.get('view') === 'tree' ? 'tree' : 'list';
+  const filters = useMemo(
+    () => filtersOfView(view, filtersFromParams(searchParams)),
+    [searchParams, view],
+  );
   const selectedNode = searchParams.get('node');
   const [tree, setTree] = useState(null);
   const [treeError, setTreeError] = useState(false);
@@ -45,7 +53,7 @@ const Dictionaries = () => {
       params.set('view', 'tree');
       if (page.node) params.set('node', page.node);
     }
-    appendFilters(params, page.filters);
+    appendFilters(params, filtersOfView(page.view, page.filters));
     setSearchParams(params, options);
   };
   const selectFilters = (next) => setPage({ filters: next }, { replace: true });
@@ -165,9 +173,17 @@ const Dictionaries = () => {
   };
 
   // A button above the card's stretched link: narrows the list to the type.
+  // Only a label under the tree, which is not narrowed by type.
   const DictTypeLabel = ({ dictType }) => {
     const type = DICT_TYPES[dictType];
     if (!type) return null;
+    if (view === 'tree') {
+      return (
+        <span className={`text-xs font-semibold px-2 py-0.5 rounded ${type.badge}`}>
+          {type.label}
+        </span>
+      );
+    }
     const active = filters.dict_type.includes(dictType);
     return (
       <button
@@ -252,8 +268,8 @@ const Dictionaries = () => {
           </div>
         )}
 
-        {/* Domain and type filters, at the same place in both views: they
-            narrow the list, or the tree and the cards under it. */}
+        {/* The filters, at the same place in both views: they narrow the
+            list, or (the domains only) the tree and the cards under it. */}
         {!loading && !error && (
           <DictionaryFilters
             className="mb-6"
@@ -261,6 +277,7 @@ const Dictionaries = () => {
             dictTypes={facets.dictTypes}
             filters={filters}
             onChange={selectFilters}
+            types={view === 'list'}
           />
         )}
       </div>

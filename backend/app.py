@@ -26,9 +26,15 @@ except ImportError:
     import domain_tree  # pytest imports `app` with backend/ on sys.path
     import morphology
 
-POOL_SIZE = 10
+# ToolsDB gives a tool 20 connections in all (max_user_connections), and every
+# gunicorn worker has its own pool: 2 pods of 4 workers, 3 pods while a deploy
+# rolls, so 12 pools at most. One connection each stays under the limit, with
+# room for a DB import and a session by hand. A request that finds it busy
+# waits for it (POOL_TIMEOUT) instead of failing on the server's limit; it is
+# only held while the SQL runs.
+POOL_SIZE = 1
 POOL_RECYCLE = 3600  # Recycle connections after 1 hour
-MAX_OVERFLOW = 20
+MAX_OVERFLOW = 0
 POOL_TIMEOUT = 30
 RETRY_COUNT = 3
 

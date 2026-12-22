@@ -21,9 +21,10 @@ from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
 try:
-    from . import morphology  # gunicorn backend.app:app
+    from . import domain_tree, morphology  # gunicorn backend.app:app
 except ImportError:
-    import morphology  # pytest imports `app` with backend/ on sys.path
+    import domain_tree  # pytest imports `app` with backend/ on sys.path
+    import morphology
 
 POOL_SIZE = 10
 POOL_RECYCLE = 3600  # Recycle connections after 1 hour
@@ -1303,6 +1304,57 @@ class DomainsResponse(BaseModel):
     domains: list[Domain]
 
 
+class DomainTreeNode(BaseModel):
+    """A branch of the tree of domains."""
+
+    id: str = Field(
+        description="The branch's name, normalised (no article, diacritics or hamza seats): what `parents` refers to."
+    )
+    name_arabic: str = Field(description="The branch's name as its editors wrote it.")
+    parents: list[str] = Field(
+        description="The `id` of the branches right above this one; empty for a root. Mostly one: a branch written under two branches has both, the first one first."
+    )
+    domains: list[str] = Field(
+        description="The domains (`name_tech`) this branch stands for. Empty for a branch that only groups others, or that no dictionary is tagged with yet."
+    )
+    wikidata_ids: list[str] = Field(
+        description="Wikidata items of the subject, when the editors gave them."
+    )
+    dictionaries: list[int] = Field(
+        description="The dictionaries (`id`) that sit on this very branch: those listed under it in the tree, then those of its `domains` that are listed nowhere."
+    )
+    number_dictionaries: int = Field(
+        description="Distinct dictionaries on this branch and on every branch under it."
+    )
+
+
+class DomainTreeSource(BaseModel):
+    title: str = Field(description="Title of the wiki page the tree is edited on.")
+    url: str = Field(description="That page.")
+    revision: int | None = Field(
+        None,
+        description="Revision of the page this service has a copy of. The page is not read at run time: later edits show here once the copy is refreshed.",
+    )
+    timestamp: str | None = Field(None, description="When that revision was saved.")
+
+
+class DomainTreeResponse(BaseModel):
+    source: DomainTreeSource
+    number: int = Field(description="Number of branches.")
+    nodes: list[DomainTreeNode] = Field(
+        description="The branches in the order of the page: a branch always comes after its first parent."
+    )
+    unplaced_domains: list[str] = Field(
+        description="Domains (`name_tech`) that no branch stands for."
+    )
+    unplaced_dictionaries: list[int] = Field(
+        description="Dictionaries (`id`) that are on no branch: all their domains are unplaced, or they have none."
+    )
+    warnings: list[str] = Field(
+        description="What the page says that could not be used: a branch placed under itself, a dictionary listed by hand. For the editors of the page."
+    )
+
+
 class StatsResponse(BaseModel):
     number_terms: int
     number_dictionaries: int
@@ -1631,6 +1683,44 @@ def list_domains():
     """
     domains = domain_index().domains
     return {"number": len(domains), "domains": domains}
+
+
+@app.get(
+    "/api/v1/domains/tree",
+    tags=["Metadata"],
+    summary="Tree of domains",
+    response_model=DomainTreeResponse,
+    response_description="The domains and the dictionaries, arranged in a tree of knowledge.",
+)
+def get_domain_tree():
+    """Return the tree the domains are arranged in, with the dictionaries
+    placed on its branches.
+
+    The tree is not in the database: it is a nested list that its editors keep
+    on a wiki page (`source.url`). This service serves a copy of that page,
+    refreshed on request (`source.revision`), never the live page. This
+    endpoint joins it with the domains and the dictionaries: a branch stands
+    for the domain whose Wikidata item is written on it, and a dictionary sits
+    on the branches of its domains. Where a dictionary goes is therefore
+    decided on Wikidata alone, by its main subject (P921).
+
+    The tree is a directed acyclic graph: a branch can have two parents.
+    Branches without any dictionary are returned too.
+    """
+    source = domain_tree.source()
+    index = domain_index()
+    rows = execute_with_retry(text("SELECT id FROM dictionary ORDER BY id DESC"))
+    dictionaries = [
+        {
+            "id": row["id"],
+            "domains": [
+                tag["name_tech"] for tag in index.by_dictionary.get(row["id"], [])
+            ],
+        }
+        for row in rows.mappings().all()
+    ]
+    tree = domain_tree.build_tree(source.outline, index.domains, dictionaries)
+    return {"source": source.describe(), "number": len(tree["nodes"]), **tree}
 
 
 @app.get(

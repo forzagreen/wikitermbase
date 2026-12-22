@@ -1,0 +1,119 @@
+/* شجرة المجالات: أنماط الرسم والقائمة اللذين ترسمهما الوحدة.
+   الألوان متغيرات الواجهة، فتتبع الوضع الليلي. */
+
+/* الرسم: كل فرع حبّة (dt-pill)، وأبناؤه في عمود بجانبه. */
+.domain-graph {
+	overflow-x: auto;
+	padding: 0.5em 0;
+	line-height: 1.5;
+}
+
+.domain-graph .dt-row,
+.domain-graph .dt-sub,
+.domain-graph .dt-kids {
+	display: flex;
+	align-items: center;
+}
+
+.domain-graph .dt-line {
+	display: flex;
+	align-items: stretch;
+}
+
+.domain-graph .dt-pill {
+	flex: none;
+	margin: 0.2em 0;
+	padding: 0.1em 0.7em;
+	border: 1px solid var( --border-color-base, #a2a9b1 );
+	border-radius: 1em;
+	background: var( --background-color-base, #fff );
+	white-space: nowrap;
+}
+
+.domain-graph .dt-pill-empty {
+	border-style: dashed;
+	color: var( --color-subtle, #54595d );
+}
+
+.domain-graph .dt-pill small {
+	color: var( --color-subtle, #54595d );
+}
+
+/* زر الطيّ: «−» والفروع مبسوطة، و«+ عددها» وهي مطوية. */
+.domain-graph .dt-fold {
+	flex: none;
+	float: none;
+	min-width: 1.6em;
+	padding: 0 0.2em;
+	color: var( --color-progressive, #36c );
+	font-size: 85%;
+	text-align: center;
+	cursor: pointer;
+	user-select: none;
+}
+
+.domain-graph .dt-plus,
+.domain-graph .mw-collapsible-toggle-collapsed > .dt-minus,
+.domain-graph .mw-collapsed:not( .mw-made-collapsible ) > .dt-fold > .dt-minus {
+	display: none;
+}
+
+.domain-graph .mw-collapsible-toggle-collapsed > .dt-plus,
+.domain-graph .mw-collapsed:not( .mw-made-collapsible ) > .dt-fold > .dt-plus {
+	display: inline;
+}
+
+/* الخطوط: حدود عناصر فارغة. dt-stub من الأصل إلى عمود أبنائه، و dt-elbow
+   نصفان أمام كل ابن: خط أفقي إليه، وعمودي يصله بإخوته. */
+.domain-graph .dt-stub,
+.domain-graph .dt-elbow {
+	flex: none;
+	width: 0.9em;
+}
+
+.domain-graph .dt-stub {
+	border-top: 1px solid var( --border-color-base, #a2a9b1 );
+}
+
+.domain-graph .dt-elbow {
+	display: flex;
+	flex-direction: column;
+}
+
+.domain-graph .dt-elbow > div {
+	flex: 1;
+}
+
+.domain-graph .dt-only > div:first-child,
+.domain-graph .dt-mid > div:first-child {
+	border-bottom: 1px solid var( --border-color-base, #a2a9b1 );
+}
+
+.domain-graph .dt-mid > div {
+	border-inline-start: 1px solid var( --border-color-base, #a2a9b1 );
+}
+
+.domain-graph .dt-first > div:last-child {
+	border-top: 1px solid var( --border-color-base, #a2a9b1 );
+	border-inline-start: 1px solid var( --border-color-base, #a2a9b1 );
+	border-start-start-radius: 0.6em;
+}
+
+.domain-graph .dt-last > div:first-child {
+	border-bottom: 1px solid var( --border-color-base, #a2a9b1 );
+	border-inline-start: 1px solid var( --border-color-base, #a2a9b1 );
+	border-end-start-radius: 0.6em;
+}
+
+/* القائمة. وصلة الفرع في الرسم تصل إلى معاجمه: تبقى تحت اسمه وتُعلَّم. */
+.domain-tree .dt-dictionaries {
+	margin-top: 0.2em;
+	margin-bottom: 0.6em;
+	font-size: 95%;
+	scroll-margin-top: 3em;
+}
+
+.domain-tree li:target > .dt-name,
+.domain-tree .dt-dictionaries:target {
+	background: var( --background-color-progressive-subtle, #eaf3ff );
+}

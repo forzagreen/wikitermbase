@@ -27,7 +27,7 @@
 	var FIRST = '_first';
 	// Dictionaries shown on one branch before «+N».
 	var LEAVES = 6;
-	// The depth of the third column, the one of «الهندسة التطبيقية»: the top
+	// The depth of the third column, the one of «العلوم الطبيعية»: the top
 	// of the tree, which fits on one screen. Folding stops there, and a search
 	// keeps the tree down to it whatever it finds.
 	var TOP_DEPTH = 2;
@@ -112,7 +112,7 @@
 	}
 
 	// The tree is a directed acyclic graph: it is laid out along each branch's
-	// first parent (children), the other parents only get a dashed line (links).
+	// first parent (children), the other parents only get a line to it (links).
 	function buildIndex( data ) {
 		var nodes = new Map();
 		var dictionaries = data.dictionaries.map( function ( pair, id ) {
@@ -337,7 +337,7 @@
 			if ( item.kind === 'branch' ) {
 				item.node.parents.slice( 1 ).forEach( function ( other ) {
 					if ( byKey.has( other ) ) {
-						edges.push( line( byKey.get( other ), item, 'link' ) );
+						edges.push( line( byKey.get( other ), item, 'child' ) );
 					}
 				} );
 			}
@@ -387,7 +387,7 @@
 		app.appendChild( el(
 			'p',
 			'dg-note',
-			'الرقم عدد المعاجم في الفرع وما تحته. انقر فرعًا لعرض معاجمه. الفرع المتقطع الحدود لا معجم فيه بعد، والخط المتقطع يصل الفرع بأصل ثانٍ له.'
+			'الرقم عدد المعاجم في الفرع وما تحته. انقر فرعًا لعرض معاجمه. الفرع المتقطع الحدود لا معجم فيه بعد، والخط المتقطع يصل المعجم بفرعه.'
 		) );
 
 		var count = function ( id ) {

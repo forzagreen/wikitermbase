@@ -6,12 +6,12 @@
 //
 // The tree is a directed acyclic graph: a branch can have two parents. It is
 // laid out as a tree along each branch's first parent (`children`); the other
-// parents only get a dashed line (`links`).
+// parents only get a line to it (`links`).
 
 // The branch that gathers what the tree's editors have not placed yet.
 export const UNPLACED = '_unplaced';
 
-// The depth of the third column, the one of «الهندسة التطبيقية»: the top of
+// The depth of the third column, the one of «العلوم الطبيعية»: the top of
 // the tree, which fits on one screen. Folding stops there, and a search keeps
 // the tree down to it whatever it finds, so that what it found stays in place.
 export const TOP_DEPTH = 2;
@@ -231,7 +231,7 @@ export const layoutTree = (index, { visible, expanded, leaves }) => {
     if (parent) edges.push(line(parent, item, item.kind === 'branch' ? 'child' : 'leaf'));
     if (item.kind === 'branch') {
       item.node.parents.slice(1).forEach((other) => {
-        if (byKey.has(other)) edges.push(line(byKey.get(other), item, 'link'));
+        if (byKey.has(other)) edges.push(line(byKey.get(other), item, 'child'));
       });
     }
   });

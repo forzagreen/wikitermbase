@@ -12,8 +12,9 @@
 //   (`matches`), keeps the branches that hold a matching dictionary, with
 //   those dictionaries as leaves. The top of the tree (TOP_DEPTH) stays too,
 //   dimmed where nothing matches: what was found is seen in its place.
-// - A branch written under two parents is drawn under the first; a dashed
-//   line joins it to the other.
+// - A branch written under two parents is drawn under the first; a line joins
+//   it to the other. Lines between branches are plain, those to the
+//   dictionaries dashed.
 //
 // The shape of the tree is edited on a wiki page (`source.url`), of which the
 // site serves a copy; where a dictionary goes is its main subject on
@@ -37,11 +38,6 @@ const PILL_OFF =
 const PILL_EMPTY =
   'border-dashed border-gray-300 bg-white text-gray-400 hover:border-blue-400 dark:border-gray-600 dark:bg-gray-800 dark:text-gray-500';
 const PILL_ON = 'border-blue-600 bg-blue-600 text-white';
-const STROKE = {
-  child: 'stroke-gray-300 dark:stroke-gray-600',
-  leaf: 'stroke-gray-200 dark:stroke-gray-700',
-  link: 'stroke-gray-400 dark:stroke-gray-500',
-};
 
 // Every branch folded from the third column on: the top of the tree on one
 // screen.
@@ -218,9 +214,9 @@ const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches
                 key={edge.key}
                 d={path(edge)}
                 fill="none"
-                strokeWidth={edge.kind === 'link' ? 1.25 : 1.5}
-                strokeDasharray={edge.kind === 'link' ? '4 4' : undefined}
-                className={STROKE[edge.kind]}
+                strokeWidth={1.5}
+                strokeDasharray={edge.kind === 'leaf' ? '4 4' : undefined}
+                className="stroke-gray-300 dark:stroke-gray-600"
               />
             ))}
           </svg>
@@ -325,7 +321,7 @@ const DomainTree = ({ index, source, selected, onSelect, query, onQuery, matches
 
       <p className="mt-2 text-xs text-gray-500 dark:text-gray-400">
         الرقم عدد المعاجم في الفرع وما تحته. الفرع المتقطع الحدود لا معجم فيه بعد، والخط المتقطع يصل
-        الفرع بأصل ثانٍ له.{' '}
+        المعجم بفرعه.{' '}
         {source?.url && (
           <>
             شكل الشجرة يحدده المساهمون في{' '}

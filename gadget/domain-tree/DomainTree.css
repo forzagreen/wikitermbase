@@ -71,12 +71,6 @@
 }
 
 .dg-edge-leaf {
-	stroke: var( --border-color-subtle, #c8ccd1 );
-}
-
-.dg-edge-link {
-	stroke: var( --color-subtle, #54595d );
-	stroke-width: 1.25;
 	stroke-dasharray: 4 4;
 }
 

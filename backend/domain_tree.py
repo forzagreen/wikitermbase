@@ -1,5 +1,5 @@
 """The tree of domains: where each domain, and each dictionary, sits in an
-outline of knowledge («الفلسفة» > «المنطق» > «العلوم الطبيعية» > «الفيزياء»).
+outline of knowledge («الفلسفة» > «المنطق» > «العلوم المادية» > «الفيزياء»).
 
 Who owns what:
 

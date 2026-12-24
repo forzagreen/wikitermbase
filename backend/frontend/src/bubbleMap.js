@@ -3,9 +3,18 @@
 // The layout of «خريطة المعاجم» on /dictionaries (BubbleMap.jsx): every
 // dictionary is a circle whose area is its number of terms, the dictionaries
 // of a domain are packed in a circle of their own under the domain's name,
-// and the domains are packed in turn, into a shape as wide as the page allows.
-// A dictionary of two domains is in both. No React and no DOM here: the
-// caller measures the names (`measure`).
+// and the domains of one large branch of the tree of domains («العلوم
+// المادية», the tree's third column) are gathered in a band under the branch's
+// name: bands side by side where the page is wide, one under the other on a
+// phone. A dictionary of two domains is in both. No React and no DOM here: the
+// caller measures the names (`measure`) and says which branch a domain is
+// under (`groupOf`, topBranches() of domainTree.js).
+//
+// A branch is a band and not a third circle around its domains' circles on
+// purpose: circles packed in circles packed in a rectangle leave half of it
+// empty, and the dictionaries came out half as wide (tried, 2026-12-24).
+// Bands tile the map, so the circles keep nearly the size they have without
+// the branches.
 //
 // The packing is greedy, largest circle first: each one goes to the best free
 // spot among those that touch two circles already placed. It is not the
@@ -18,6 +27,8 @@
 const GAP = 2;
 const DOMAIN_PADDING = 6;
 const DOMAIN_GAP = 6;
+const CLUSTER_PADDING = 8;
+const CLUSTER_GAP = 10;
 // The smallest dictionaries (a hundred terms) would be a pixel wide.
 const MIN_RADIUS = 4;
 // The largest dictionary, and the pixels of a one-term dictionary's radius,
@@ -28,6 +39,7 @@ const MAX_SCALE = 1.4;
 // The map's height where it is wider than a phone: about one screen.
 const MAX_HEIGHT = 620;
 const LABEL_HEIGHT = 18;
+const CLUSTER_LABEL_HEIGHT = 22;
 const LABEL_PADDING = 12;
 const EPSILON = 1e-6;
 
@@ -170,6 +182,11 @@ const arrangeDomain = (domain, scale, measure) => {
   };
 };
 
+// The two ways to arrange a map return { groups, frames, width, height }: the
+// domains (arrangeDomain(), with x and y in the map) and the bands drawn
+// behind those of a branch ({ cluster, left, top, width, height, label }).
+
+// The domains alone, as one shape.
 const arrange = (domains, scale, shape, measure) => {
   const groups = domains.map((domain) => arrangeDomain(domain, scale, measure));
   pack(groups, DOMAIN_GAP, shape);
@@ -181,9 +198,193 @@ const arrange = (domains, scale, shape, measure) => {
   });
   return {
     groups,
+    frames: [],
     width: Math.max(...groups.map((group) => group.x + group.r)),
     height: Math.max(...groups.map((group) => group.y + group.r)),
   };
+};
+
+// The domains by branch, the branch of most terms first; a domain that
+// `groupOf` does not know is alone, in a cluster without a name. A dictionary
+// of two domains of a branch counts once.
+const clustersOf = (domains, groupOf) => {
+  const clusters = new Map();
+  domains.forEach((domain) => {
+    const branch = groupOf?.get(domain.name_tech);
+    const key = branch ? `branch:${branch.id}` : `domain:${domain.name_tech}`;
+    const cluster = clusters.get(key) ?? {
+      id: branch?.id ?? null,
+      name: branch?.name_arabic ?? null,
+      domains: [],
+      sizes: new Map(),
+    };
+    cluster.domains.push(domain);
+    domain.dictionaries.forEach((dict) => cluster.sizes.set(dict.id, dict.nbr_entries ?? 0));
+    clusters.set(key, cluster);
+  });
+  return [...clusters.values()]
+    .map(({ sizes, ...cluster }) => ({
+      ...cluster,
+      dictionaries: sizes.size,
+      terms: [...sizes.values()].reduce((sum, terms) => sum + terms, 0),
+    }))
+    .sort((a, b) => b.terms - a.terms);
+};
+
+// A band per cluster, its domains arranged but not placed yet. `narrowest` is
+// the width its largest domain and its name need, `widest` the width of its
+// domains in one row. The domain of no branch is a band too, without a name
+// and without a frame.
+const bandsOf = (clusters, scale, measure) =>
+  clusters.map((cluster) => {
+    const named = Boolean(cluster.name);
+    const members = cluster.domains.map((domain) => ({
+      ...arrangeDomain(domain, scale, measure),
+      framed: named,
+    }));
+    const padding = named ? CLUSTER_PADDING : 0;
+    const across = members.map((group) => 2 * group.r + DOMAIN_GAP);
+    return {
+      cluster,
+      members,
+      padding,
+      head: named ? CLUSTER_PADDING + CLUSTER_LABEL_HEIGHT : 0,
+      narrowest:
+        2 * padding +
+        Math.max(...across, named ? measure(cluster.name, true) + LABEL_PADDING : 0),
+      widest: 2 * padding + across.reduce((sum, size) => sum + size, 0),
+    };
+  });
+
+// Packs a band's domains as a column, `width` wide with the band's padding,
+// under its name: x from the band's middle, y from its top. Sets the band's
+// height, which it returns, and `needs`, the width that this took.
+const fill = (band, width) => {
+  const { members } = band;
+  pack(members, DOMAIN_GAP, { strip: width - 2 * band.padding });
+  const left = Math.min(...members.map((group) => group.x - group.r));
+  const right = Math.max(...members.map((group) => group.x + group.r));
+  const top = Math.min(...members.map((group) => group.y - group.r));
+  const bottom = Math.max(...members.map((group) => group.y + group.r));
+  members.forEach((group) => {
+    group.x -= (left + right) / 2;
+    group.y += band.head - top;
+  });
+  band.height = band.head + bottom - top + band.padding;
+  band.needs = Math.max(band.narrowest, right - left + 2 * band.padding);
+  return band.height;
+};
+
+// What arrangeColumns() and arrangeRows() return: the domains where their
+// bands are, and the frame of each band that has a name.
+const drawn = (bands, width, height) => ({
+  groups: bands.flatMap((band) => band.members),
+  frames: bands
+    .filter((band) => band.cluster.name)
+    .map((band) => ({
+      cluster: band.cluster,
+      ...band.frame,
+      label: {
+        x: band.frame.left + band.frame.width / 2,
+        y: band.frame.top + band.padding + CLUSTER_LABEL_HEIGHT / 2,
+      },
+    })),
+  width,
+  height,
+});
+
+// Puts a band (filled) in its frame: the domains under the middle of its top.
+const settle = (band, frame) => {
+  band.frame = frame;
+  band.members.forEach((group) => {
+    group.x += frame.left + frame.width / 2;
+    group.y += frame.top;
+  });
+};
+
+// The bands (bandsOf()) side by side, in columns no taller than `tallest`,
+// the first one on the right, where an Arabic page starts. A band goes under
+// another one where a column has the room and the width for it; otherwise it
+// is a column of its own, the narrowest that keeps it under `tallest`.
+const arrangeColumns = (bands, tallest) => {
+  const columns = [];
+  bands.forEach((band) => {
+    const host = [...columns]
+      .reverse()
+      .find(
+        (column) =>
+          band.narrowest <= column.width &&
+          column.height + CLUSTER_GAP + fill(band, column.width) <= tallest,
+      );
+    if (host) {
+      host.bands.push(band);
+      host.height += CLUSTER_GAP + band.height;
+      return;
+    }
+    let width = band.narrowest;
+    if (fill(band, width) > tallest) {
+      let wide = Math.max(band.widest, width);
+      for (let step = 0; step < 10; step += 1) {
+        const middle = (width + wide) / 2;
+        if (fill(band, middle) > tallest) width = middle;
+        else wide = middle;
+      }
+      width = wide;
+    }
+    columns.push({ width, height: fill(band, width), bands: [band] });
+  });
+
+  const width = columns.reduce((sum, column) => sum + column.width + CLUSTER_GAP, -CLUSTER_GAP);
+  const height = Math.max(...columns.map((column) => column.height));
+  let right = width;
+  columns.forEach((column) => {
+    let top = 0;
+    column.bands.forEach((band, i) => {
+      // Tried at other widths since: at the column's again.
+      fill(band, column.width);
+      settle(band, {
+        left: right - column.width,
+        top,
+        width: column.width,
+        // The last band of a column goes down to the foot of the map.
+        height: i === column.bands.length - 1 ? height - top : band.height,
+      });
+      top += band.height + CLUSTER_GAP;
+    });
+    right -= column.width + CLUSTER_GAP;
+  });
+  return drawn(bands, width, height);
+};
+
+// The bands one under the other, each across `width` and as tall as it needs:
+// the map of a phone. Bands that leave room beside them share a row, from the
+// right, and the row's width between them.
+const arrangeRows = (bands, width) => {
+  const rows = [];
+  bands.forEach((band) => {
+    fill(band, Math.max(width, band.narrowest));
+    const row = rows[rows.length - 1];
+    if (row && row.needs + CLUSTER_GAP + band.needs <= width) {
+      row.bands.push(band);
+      row.needs += CLUSTER_GAP + band.needs;
+    } else {
+      rows.push({ bands: [band], needs: band.needs });
+    }
+  });
+  const across = Math.max(width, ...rows.map((row) => row.needs));
+  let top = 0;
+  rows.forEach((row) => {
+    const height = Math.max(...row.bands.map((band) => band.height));
+    const spare = (across - row.needs) / row.bands.length;
+    let right = across;
+    row.bands.forEach((band) => {
+      const span = band.needs + spare;
+      settle(band, { left: right - span, top, width: span, height });
+      right -= span + CLUSTER_GAP;
+    });
+    top += height + CLUSTER_GAP;
+  });
+  return drawn(bands, across, top - CLUSTER_GAP);
 };
 
 // The dictionaries by domain, the domain of most terms first. `only` (slugs)
@@ -205,15 +406,31 @@ export const domainsOf = (dictionaries, only = []) => {
 
 // The widest phone: under this width the map is a column.
 const COLUMN = 600;
+// The narrowest desktop: from this width the map is wide rather than round,
+// and the bands of the branches are side by side.
+const ROW = 900;
 
 // The map of `domains` (domainsOf()) in `width` pixels: { width, height,
-// scale, domains: [{ slug, name, x, y, r, label: { x, y }, dictionaries, terms }],
-// bubbles: [{ key, dict, slug, x, y, r }] }. A bubble's radius is
-// scale × √terms. null when there is nothing to draw.
-export const layoutBubbles = (domains, { width, measure }) => {
+// scale, domains: [{ slug, name, x, y, r, label: { x, y }, dictionaries, terms,
+// framed }],
+// bubbles: [{ key, dict, slug, x, y, r }], clusters: [{ id, name, slugs,
+// dictionaries, terms, left, top, width, height, label: { x, y } }] }.
+// A bubble's radius is scale × √terms. null when there is nothing to draw.
+//
+// measure(name, large): the width of a domain's name, or of a branch's
+// (large). groupOf: the branch of each domain (a Map, slug → { id,
+// name_arabic }); without it there are no bands, `clusters` is empty. Nor is
+// there a band around a domain that is alone on the map: the map is that
+// domain, as large as it can be. A domain in a band is `framed`.
+export const layoutBubbles = (domains, { width, measure, groupOf = null }) => {
   if (domains.length === 0 || width <= 0) return null;
+  const clusters = clustersOf(domains, groupOf);
+  const gathered = domains.length > 1 && clusters.some((cluster) => cluster.name);
   const column = width < COLUMN;
-  const shape = column ? { strip: width } : { stretch: width >= 900 ? 1.8 : 1.15 };
+  // Bands side by side need the width of a desktop: four columns in less are
+  // one circle wide each. Under it they are one under the other, as on a phone.
+  const stacked = gathered && width < ROW;
+  const shape = column ? { strip: width } : { stretch: width >= ROW ? 1.8 : 1.15 };
   const total = domains.reduce((sum, domain) => sum + domain.terms, 0) || 1;
   const largest =
     Math.max(...domains.flatMap((domain) => domain.dictionaries.map((d) => d.nbr_entries ?? 0))) || 1;
@@ -221,22 +438,64 @@ export const layoutBubbles = (domains, { width, measure }) => {
     MAX_SCALE,
     Math.min(MAX_RADIUS, width * (column ? 0.22 : 0.3)) / Math.sqrt(largest),
   );
-
-  // A column is as tall as it needs: its scale is the cap, less only if a
-  // domain is wider than the screen. Elsewhere the map fills the room it has,
-  // and since the names do not shrink with the circles, the scale that does
-  // it is found by trying: a few rounds settle it.
-  const tallest = column ? Infinity : MAX_HEIGHT;
-  const room = (map) => Math.min(width / map.width, tallest / map.height);
+  let tallest = column ? Infinity : MAX_HEIGHT;
+  const room = (tried) => Math.min(width / tried.width, tallest / tried.height);
   let scale = column
     ? cap
     : Math.min(cap, Math.sqrt((0.4 * width * width) / shape.stretch / (Math.PI * total)));
-  let map = arrange(domains, scale, shape, measure);
-  for (let round = 0; round < 4; round += 1) {
-    const next = Math.min(cap, column ? scale * Math.min(1, room(map)) : scale * room(map));
-    if (Math.abs(next - scale) < scale * 0.01) break;
-    scale = next;
+  let map = null;
+
+  // Without bands. A column is as tall as it needs: its scale is the cap,
+  // less only if a domain is wider than the screen. Elsewhere the map fills
+  // the room it has, and since the names do not shrink with the circles, the
+  // scale that does it is found by trying: a few rounds settle it.
+  if (!gathered || stacked) {
     map = arrange(domains, scale, shape, measure);
+    for (let round = 0; round < 4; round += 1) {
+      const next = Math.min(cap, column ? scale * Math.min(1, room(map)) : scale * room(map));
+      if (Math.abs(next - scale) < scale * 0.01) break;
+      scale = next;
+      map = arrange(domains, scale, shape, measure);
+    }
+  }
+
+  if (stacked) {
+    // One under the other: the circles are as large as without the bands,
+    // and the map as tall as that takes.
+    tallest = Infinity;
+    const draw = () => arrangeRows(bandsOf(clusters, scale, measure), width);
+    map = draw();
+    for (let round = 0; round < 4 && map.width > width + 0.5; round += 1) {
+      scale *= width / map.width;
+      map = draw();
+    }
+  } else if (gathered) {
+    // Side by side, under the height of the map. Such bands get wider with
+    // the surface of their circles, not with their width: hence the square
+    // root.
+    const draw = (bands, limit = tallest) => arrangeColumns(bands, limit);
+    map = draw(bandsOf(clusters, scale, measure));
+    for (let round = 0; round < 8; round += 1) {
+      const next = Math.min(cap, scale * Math.sqrt(room(map)));
+      if (Math.abs(next - scale) < scale * 0.01) break;
+      scale = next;
+      map = draw(bandsOf(clusters, scale, measure));
+    }
+    // Bands that do not fill the width (few domains, at the largest scale)
+    // would be columns as tall as the limit: they are lowered until the map
+    // is as wide as the frame, or as the shape of the map without bands.
+    const bands = bandsOf(clusters, scale, measure);
+    const wide = (tried) => tried.width > Math.min(width, shape.stretch * tried.height);
+    if (!wide(draw(bands))) {
+      let low = 0;
+      let high = tallest;
+      for (let step = 0; step < 8; step += 1) {
+        const middle = (low + high) / 2;
+        if (wide(draw(bands, middle))) low = middle;
+        else high = middle;
+      }
+      map = draw(bands, high);
+    }
   }
   // What is left over is taken by squeezing the whole map a little.
   const fit = Math.min(1, room(map));
@@ -250,10 +509,23 @@ export const layoutBubbles = (domains, { width, measure }) => {
       name: group.domain.name_arabic,
       dictionaries: group.domain.dictionaries.length,
       terms: group.domain.terms,
+      framed: Boolean(group.framed),
       x: group.x * fit,
       y: group.y * fit,
       r: group.r * fit,
       label: { x: (group.x + group.label.x) * fit, y: (group.y + group.label.y) * fit },
+    })),
+    clusters: map.frames.map((frame) => ({
+      id: frame.cluster.id,
+      name: frame.cluster.name,
+      slugs: frame.cluster.domains.map((domain) => domain.name_tech),
+      dictionaries: frame.cluster.dictionaries,
+      terms: frame.cluster.terms,
+      left: frame.left * fit,
+      top: frame.top * fit,
+      width: frame.width * fit,
+      height: frame.height * fit,
+      label: { x: frame.label.x * fit, y: frame.label.y * fit },
     })),
     bubbles: map.groups.flatMap((group) =>
       group.bubbles.map((bubble) => ({

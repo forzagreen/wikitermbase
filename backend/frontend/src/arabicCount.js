@@ -26,4 +26,5 @@ export const formatCount = (count, forms, format = (n) => n.toLocaleString('en-U
 };
 
 export const DICTIONARY_FORMS = { one: 'معجم واحد', two: 'معجمان', few: 'معاجم', many: 'معجمًا', hundred: 'معجم' };
+export const DOMAIN_FORMS = { one: 'مجال واحد', two: 'مجالان', few: 'مجالات', many: 'مجالًا', hundred: 'مجال' };
 export const TERM_FORMS = { one: 'مصطلح واحد', two: 'مصطلحان', few: 'مصطلحات', many: 'مصطلحًا', hundred: 'مصطلح' };

@@ -12,7 +12,7 @@ import BubbleMap from './BubbleMap';
 import { fetchDicts, fetchDomainTree, fetchStats } from '../api';
 import { DICTIONARY_FORMS, formatCount } from '../arabicCount';
 import { DICT_TYPES } from '../dictTypes';
-import { indexTree, matchDictionaries } from '../domainTree';
+import { indexTree, matchDictionaries, topBranches } from '../domainTree';
 
 // The filters a view has: the tree leaves the types to the list.
 const filtersOfView = (view, filters) =>
@@ -42,7 +42,9 @@ const Dictionaries = () => {
   // so it ignores `?dict_type=`, and going to the tree takes it off.
   //
   // «خريطة المعاجم» (`?view=map`) draws the dictionaries the two filters keep
-  // as circles, by domain and by number of terms.
+  // as circles, by domain and by number of terms. It needs the tree as well:
+  // it gathers the domains by the branch of the tree they are under. Without
+  // the tree (the request failed) it draws the domains ungathered.
   const view = viewOf(searchParams);
   const filters = useMemo(
     () => filtersOfView(view, filtersFromParams(searchParams)),
@@ -64,7 +66,7 @@ const Dictionaries = () => {
   const selectView = (next) => setPage({ view: next, node: null });
   const selectNode = (id) => setPage({ node: id }, { replace: true });
   useEffect(() => {
-    if (view !== 'tree' || tree) return;
+    if (view === 'list' || tree) return;
     setTreeError(false);
     fetchDomainTree()
       .then(setTree)
@@ -82,6 +84,8 @@ const Dictionaries = () => {
     (dict.domains ?? []).some((domain) => filters.domain.includes(domain.name_tech));
   const inTypes = (dict) =>
     filters.dict_type.length === 0 || filters.dict_type.includes(dict.dict_type);
+
+  const mapBranches = useMemo(() => (treeIndex ? topBranches(treeIndex) : null), [treeIndex]);
 
   // What the tree is narrowed to: the dictionaries that its search box finds
   // and that pass the filters. null when neither is in use.
@@ -162,13 +166,14 @@ const Dictionaries = () => {
       [key]: filters[key].length === 1 && filters[key][0] === slug ? [] : [slug],
     });
   // A click on a domain's name in the map adds it to the selection, or takes
-  // it off, as its pill above the map does.
-  const toggleDomain = (slug) =>
+  // it off, as its pill above the map does. A click on a branch's name does
+  // so with all the branch's domains: off when they are all on.
+  const toggleDomains = (slugs) =>
     selectFilters({
       ...filters,
-      domain: filters.domain.includes(slug)
-        ? filters.domain.filter((s) => s !== slug)
-        : [...filters.domain, slug],
+      domain: slugs.every((slug) => filters.domain.includes(slug))
+        ? filters.domain.filter((slug) => !slugs.includes(slug))
+        : [...new Set([...filters.domain, ...slugs])],
     });
 
   // Total term count comes from /api/v1/stats (same source as the home
@@ -331,12 +336,16 @@ const Dictionaries = () => {
       )}
 
       <div className="max-w-6xl mx-auto px-4 pb-12 w-full">
-        {!loading && !error && view === 'map' && (
+        {!loading && !error && view === 'map' && !treeIndex && !treeError && (
+          <p className="py-12 text-center text-lg">جارٍ التحميل...</p>
+        )}
+        {!loading && !error && view === 'map' && (treeIndex || treeError) && (
           <>
             <BubbleMap
               dictionaries={kept}
               selected={filters.domain}
-              onToggleDomain={toggleDomain}
+              branches={mapBranches}
+              onToggleDomains={toggleDomains}
             />
             <p className="mb-4 mt-6 text-sm text-gray-600 dark:text-gray-300">
               {!mapNarrowed

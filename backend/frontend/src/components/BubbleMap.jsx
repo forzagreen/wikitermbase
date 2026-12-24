@@ -2,13 +2,15 @@
 //
 // «خريطة المعاجم» on /dictionaries: what the dictionaries cover, at a glance.
 // Every dictionary is a circle whose area is its number of terms and whose
-// colour is its type; the circles of a domain are gathered under its name.
-// The layout is in bubbleMap.js.
+// colour is its type; the circles of a domain are gathered under its name,
+// and the domains of one large branch of the tree of domains («العلوم
+// المادية») in a band under the branch's name. The layout is in bubbleMap.js.
 //
 // - The map shows what the filters above it keep («تخصيص البحث»): with domains
 //   selected it has those alone, enlarged. A click on a domain's name selects
 //   it (a second one takes it off), which is how the small circles of a
-//   crowded map get large enough to read.
+//   crowded map get large enough to read. A click on a branch's name does the
+//   same with all its domains.
 // - Pointing at a circle, or reaching it with the keyboard, shows the
 //   dictionary's card; a click keeps the card open, with its links. The
 //   pointer only has to be near a circle: the smallest are 8 px wide.
@@ -18,7 +20,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { ExternalLink, X } from 'lucide-react';
 import DomainTags from './DomainTags';
-import { DICTIONARY_FORMS, TERM_FORMS, formatCount } from '../arabicCount';
+import { DICTIONARY_FORMS, DOMAIN_FORMS, TERM_FORMS, formatCount } from '../arabicCount';
 import { DICT_TYPES } from '../dictTypes';
 import { domainsOf, layoutBubbles, shortName } from '../bubbleMap';
 
@@ -34,19 +36,21 @@ const SIZES = [100000, 10000, 1000, 100];
 const OTHER_TYPE = 'border-gray-400 bg-gray-400/25 dark:border-gray-400 dark:bg-gray-400/25';
 const MOVING = 'transition-[left,top,width,height] duration-500 motion-reduce:transition-none';
 
-// The width of a domain's name as the map writes it (text-xs font-semibold).
+// The width of a name as the map writes it: a domain's (text-xs
+// font-semibold), or a branch's (`large`: text-sm font-bold).
 let ruler = null;
-const nameWidth = (text) => {
-  if (!ruler) {
-    ruler = document.createElement('canvas').getContext('2d');
-    ruler.font = `600 12px ${getComputedStyle(document.body).fontFamily}`;
-  }
+const nameWidth = (text, large = false) => {
+  if (!ruler) ruler = document.createElement('canvas').getContext('2d');
+  ruler.font = `${large ? '700 14px' : '600 12px'} ${getComputedStyle(document.body).fontFamily}`;
   return ruler.measureText(text).width;
 };
 
 // dictionaries: those the filters keep. selected: the domains the page is
-// narrowed to (slugs). onToggleDomain(slug) selects a domain or takes it off.
-const BubbleMap = ({ dictionaries, selected, onToggleDomain }) => {
+// narrowed to (slugs). branches: the branch of the tree each domain is under
+// (topBranches() of domainTree.js), null to draw the domains without them.
+// onToggleDomains(slugs) selects domains, or takes them off when they are all
+// selected.
+const BubbleMap = ({ dictionaries, selected, branches = null, onToggleDomains }) => {
   const frame = useRef(null);
   const room = useRef(null);
   const plot = useRef(null);
@@ -65,8 +69,13 @@ const BubbleMap = ({ dictionaries, selected, onToggleDomain }) => {
   }, []);
 
   const layout = useMemo(
-    () => layoutBubbles(domainsOf(dictionaries, selected), { width, measure: nameWidth }),
-    [dictionaries, selected, width],
+    () =>
+      layoutBubbles(domainsOf(dictionaries, selected), {
+        width,
+        measure: nameWidth,
+        groupOf: branches,
+      }),
+    [dictionaries, selected, branches, width],
   );
   const shown = layout?.bubbles.find((bubble) => bubble.key === active?.key) ?? null;
   const pinned = Boolean(shown && active.pinned);
@@ -219,6 +228,44 @@ const BubbleMap = ({ dictionaries, selected, onToggleDomain }) => {
             onPointerLeave={() => point(null)}
             onClick={(e) => pin(nearest(e))}
           >
+            {layout.clusters.map((cluster) => {
+              const on = cluster.slugs.every((slug) => selected.includes(slug));
+              return (
+                <div key={cluster.id}>
+                  <div
+                    aria-hidden="true"
+                    style={{
+                      left: cluster.left,
+                      top: cluster.top,
+                      width: cluster.width,
+                      height: cluster.height,
+                    }}
+                    className={`absolute rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40 ${MOVING}`}
+                  />
+                  <button
+                    type="button"
+                    dir="rtl"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setActive(null);
+                      onToggleDomains(cluster.slugs);
+                    }}
+                    aria-pressed={on}
+                    title={`${cluster.name}: ${formatCount(cluster.slugs.length, DOMAIN_FORMS)}، ${formatCount(cluster.dictionaries, DICTIONARY_FORMS)}، ${formatCount(cluster.terms, TERM_FORMS)}. ${
+                      on ? 'اضغط لإلغاء الحصر في مجالات هذا الفرع' : 'اضغط لعرض مجالات هذا الفرع وحدها'
+                    }`}
+                    style={{ left: cluster.label.x, top: cluster.label.y }}
+                    className={`absolute z-10 inline-flex h-[22px] -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 whitespace-nowrap rounded px-1 text-sm font-bold leading-none hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-blue-300 ${MOVING} ${
+                      on ? 'text-blue-700 dark:text-blue-300' : 'text-gray-800 dark:text-gray-100'
+                    }`}
+                  >
+                    <span>{cluster.name}</span>
+                    {on && <X size={14} aria-hidden="true" />}
+                  </button>
+                </div>
+              );
+            })}
+
             {layout.domains.map((domain) => {
               const on = selected.includes(domain.slug);
               return (
@@ -231,7 +278,10 @@ const BubbleMap = ({ dictionaries, selected, onToggleDomain }) => {
                       width: domain.r * 2,
                       height: domain.r * 2,
                     }}
-                    className={`absolute rounded-full border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40 ${MOVING}`}
+                    className={`absolute rounded-full border border-gray-200 dark:border-gray-700 ${MOVING} ${
+                      // On a band's grey, a domain is the colour of the page.
+                      domain.framed ? 'bg-white dark:bg-gray-800' : 'bg-gray-50 dark:bg-gray-900/40'
+                    }`}
                   />
                   <button
                     type="button"
@@ -239,7 +289,7 @@ const BubbleMap = ({ dictionaries, selected, onToggleDomain }) => {
                     onClick={(e) => {
                       e.stopPropagation();
                       setActive(null);
-                      onToggleDomain(domain.slug);
+                      onToggleDomains([domain.slug]);
                     }}
                     aria-pressed={on}
                     title={`${domain.name}: ${formatCount(domain.dictionaries, DICTIONARY_FORMS)}، ${formatCount(domain.terms, TERM_FORMS)}. ${
@@ -331,8 +381,10 @@ const BubbleMap = ({ dictionaries, selected, onToggleDomain }) => {
             ))}
           </div>
           <p>
-            كل دائرة معجم: مساحتها بعدد مصطلحاته، ولونها بنوعه. المعاجم مجموعة حسب مجالاتها، والمعجم
-            ذو المجالين يظهر في كليهما. اضغط على اسم مجال لتكبيره وحده، وعلى دائرة لبطاقة معجمها.
+            كل دائرة معجم: مساحتها بعدد مصطلحاته، ولونها بنوعه. المعاجم مجموعة حسب مجالاتها
+            {layout.clusters.length > 0 && '، والمجالات حسب الفروع الكبرى في شجرة المجالات'}، والمعجم ذو
+            المجالين يظهر في كليهما. اضغط على اسم مجال{layout.clusters.length > 0 && ' أو فرع'}{' '}
+            لتكبيره وحده، وعلى دائرة لبطاقة معجمها.
           </p>
         </div>
       )}

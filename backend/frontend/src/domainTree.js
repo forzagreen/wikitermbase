@@ -130,23 +130,6 @@ export const matchDictionaries = (index, query) => {
   return found;
 };
 
-// The branch of the third column that each domain is under (or is): slug →
-// { id, name_arabic }. What the map of dictionaries gathers the domains by
-// (bubbleMap.js). A domain higher in the tree, or on no branch, has none; a
-// domain on two branches goes by the first in the tree's order.
-export const topBranches = (index) => {
-  const found = new Map();
-  index.nodes.forEach((node) => {
-    if (node.unplaced || node.depth < TOP_DEPTH) return;
-    let top = node;
-    while (top.depth > TOP_DEPTH) top = index.nodes.get(top.parents[0]);
-    node.domains.forEach((slug) => {
-      if (!found.has(slug)) found.set(slug, { id: top.id, name_arabic: top.name_arabic });
-    });
-  });
-  return found;
-};
-
 // A branch, the branches above it and the branches under it, through every
 // parent: what stays bright when the branch is selected.
 export const relatives = (index, id) => {

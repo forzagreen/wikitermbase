@@ -1,28 +1,33 @@
 // src/components/BubbleMap.jsx
 //
 // «خريطة المعاجم» on /dictionaries: what the dictionaries cover, at a glance.
-// Every dictionary is a circle whose area is its number of terms and whose
-// colour is its type; the circles of a domain are gathered under its name,
-// and the domains of one large branch of the tree of domains («العلوم
-// المادية») in a band under the branch's name. The layout is in bubbleMap.js.
+// The tree of domains is drawn as rectangles in rectangles («الطب» in «العلوم
+// الصحية» in «الفيزياء»...), and every dictionary is a circle in the rectangle
+// of its branch: its area is its number of terms, its colour its type. The
+// layout is in bubbleMap.js.
 //
+// - A branch of two parents («علوم الأرض», of «الفيزياء» and of «الكيمياء») is
+//   where the rectangles of the two overlap: those two are a veil of grey
+//   each, darker where they cross, and the second one's name is at its foot.
+// - The rectangle the pointer is in is ringed: the innermost one, so that
+//   moving over the map shows what each branch covers.
 // - The map shows what the filters above it keep («تخصيص البحث»): with domains
-//   selected it has those alone, enlarged. A click on a domain's name selects
-//   it (a second one takes it off), which is how the small circles of a
-//   crowded map get large enough to read. A click on a branch's name does the
-//   same with all its domains.
+//   selected it has those alone, enlarged, the branches above them written
+//   as one chain of names. A click on a branch's name selects the domains on
+//   it and under it (a second one takes them off), which is how the small
+//   circles of a crowded map get large enough to read.
 // - Pointing at a circle, or reaching it with the keyboard, shows the
 //   dictionary's card; a click keeps the card open, with its links. The
 //   pointer only has to be near a circle: the smallest are 8 px wide.
 // - A dictionary of two domains is in both: its other circle is ringed too.
 // - Names are written in the circles large enough for them. Everything the
 //   map shows is in the list view as well, in words.
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { ExternalLink, X } from 'lucide-react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ExternalLink, X } from 'lucide-react';
 import DomainTags from './DomainTags';
-import { DICTIONARY_FORMS, DOMAIN_FORMS, TERM_FORMS, formatCount } from '../arabicCount';
+import { DICTIONARY_FORMS, TERM_FORMS, formatCount } from '../arabicCount';
 import { DICT_TYPES } from '../dictTypes';
-import { domainsOf, layoutBubbles, shortName } from '../bubbleMap';
+import { blocksOf, flatBlocksOf, layoutBubbles, shortName } from '../bubbleMap';
 
 // How far from a circle the pointer still reaches it.
 const REACH = 12;
@@ -36,8 +41,22 @@ const SIZES = [100000, 10000, 1000, 100];
 const OTHER_TYPE = 'border-gray-400 bg-gray-400/25 dark:border-gray-400 dark:bg-gray-400/25';
 const MOVING = 'transition-[left,top,width,height] duration-500 motion-reduce:transition-none';
 
-// The width of a name as the map writes it: a domain's (text-xs
-// font-semibold), or a branch's (`large`: text-sm font-bold).
+// The rectangle of a branch: grey and the page's colour by turns, so that
+// one inside another shows. The two parents of shared branches are a veil of
+// grey each, see-through, so that where they overlap is darker than either,
+// with a border darker than the others'. Greys only: a hue there read as a
+// signal (tried amber and fuchsia, 2026-12-24).
+const FRAMES = {
+  plain: [
+    'border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900',
+    'border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800',
+  ],
+  first: 'border-gray-400 bg-gray-500/10 dark:border-gray-500 dark:bg-white/5',
+  second: 'border-gray-400 bg-gray-500/10 dark:border-gray-500 dark:bg-white/5',
+};
+
+// The width of a name as the map writes it: text-xs font-semibold, or
+// (`large`) text-sm font-bold.
 let ruler = null;
 const nameWidth = (text, large = false) => {
   if (!ruler) ruler = document.createElement('canvas').getContext('2d');
@@ -46,17 +65,20 @@ const nameWidth = (text, large = false) => {
 };
 
 // dictionaries: those the filters keep. selected: the domains the page is
-// narrowed to (slugs). branches: the branch of the tree each domain is under
-// (topBranches() of domainTree.js), null to draw the domains without them.
+// narrowed to (slugs). index: the tree of domains (indexTree() of
+// domainTree.js), null to draw the domains side by side, none in another.
 // onToggleDomains(slugs) selects domains, or takes them off when they are all
 // selected.
-const BubbleMap = ({ dictionaries, selected, branches = null, onToggleDomains }) => {
+const BubbleMap = ({ dictionaries, selected, index = null, onToggleDomains }) => {
   const frame = useRef(null);
   const room = useRef(null);
   const plot = useRef(null);
   const [width, setWidth] = useState(0);
   // The circle whose card is shown: { key, pinned }.
   const [active, setActive] = useState(null);
+  // The rectangles that are ringed (keys): the one the pointer is in, or the
+  // one whose name has the keyboard's focus.
+  const [hot, setHot] = useState([]);
 
   // The room for the map: the frame without its padding.
   useLayoutEffect(() => {
@@ -70,12 +92,11 @@ const BubbleMap = ({ dictionaries, selected, branches = null, onToggleDomains })
 
   const layout = useMemo(
     () =>
-      layoutBubbles(domainsOf(dictionaries, selected), {
-        width,
-        measure: nameWidth,
-        groupOf: branches,
-      }),
-    [dictionaries, selected, branches, width],
+      layoutBubbles(
+        index ? blocksOf(index, dictionaries, selected) : flatBlocksOf(dictionaries, selected),
+        { width, measure: nameWidth },
+      ),
+    [dictionaries, selected, index, width],
   );
   const shown = layout?.bubbles.find((bubble) => bubble.key === active?.key) ?? null;
   const pinned = Boolean(shown && active.pinned);
@@ -92,6 +113,21 @@ const BubbleMap = ({ dictionaries, selected, branches = null, onToggleDomains })
       document.removeEventListener('pointerdown', onDown);
     };
   }, [pinned]);
+
+  // The innermost rectangle the pointer is in. In the overlap of two parents,
+  // outside their shared branches, that is both of them.
+  const around = (e) => {
+    const box = plot.current.getBoundingClientRect();
+    const x = e.clientX - box.left;
+    const y = e.clientY - box.top;
+    const inside = layout.frames.filter(
+      (f) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height,
+    );
+    const deepest = Math.max(...inside.map((f) => f.level));
+    return inside.filter((f) => f.level === deepest).map((f) => f.key);
+  };
+  const ring = (keys) =>
+    setHot((before) => (before.join('|') === keys.join('|') ? before : keys));
 
   const nearest = (e) => {
     const box = plot.current.getBoundingClientRect();
@@ -224,88 +260,77 @@ const BubbleMap = ({ dictionaries, selected, branches = null, onToggleDomains })
             dir="ltr"
             className="relative mx-auto"
             style={{ width: layout.width, height: layout.height }}
-            onPointerMove={(e) => e.pointerType === 'mouse' && point(nearest(e))}
-            onPointerLeave={() => point(null)}
+            onPointerMove={(e) => {
+              if (e.pointerType !== 'mouse') return;
+              point(nearest(e));
+              ring(around(e));
+            }}
+            onPointerLeave={() => {
+              point(null);
+              ring([]);
+            }}
             onClick={(e) => pin(nearest(e))}
           >
-            {layout.clusters.map((cluster) => {
-              const on = cluster.slugs.every((slug) => selected.includes(slug));
-              return (
-                <div key={cluster.id}>
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      left: cluster.left,
-                      top: cluster.top,
-                      width: cluster.width,
-                      height: cluster.height,
-                    }}
-                    className={`absolute rounded-xl border border-gray-200 bg-gray-50 dark:border-gray-700 dark:bg-gray-900/40 ${MOVING}`}
-                  />
-                  <button
-                    type="button"
-                    dir="rtl"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActive(null);
-                      onToggleDomains(cluster.slugs);
-                    }}
-                    aria-pressed={on}
-                    title={`${cluster.name}: ${formatCount(cluster.slugs.length, DOMAIN_FORMS)}، ${formatCount(cluster.dictionaries, DICTIONARY_FORMS)}، ${formatCount(cluster.terms, TERM_FORMS)}. ${
-                      on ? 'اضغط لإلغاء الحصر في مجالات هذا الفرع' : 'اضغط لعرض مجالات هذا الفرع وحدها'
-                    }`}
-                    style={{ left: cluster.label.x, top: cluster.label.y }}
-                    className={`absolute z-10 inline-flex h-[22px] -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 whitespace-nowrap rounded px-1 text-sm font-bold leading-none hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-blue-300 ${MOVING} ${
-                      on ? 'text-blue-700 dark:text-blue-300' : 'text-gray-800 dark:text-gray-100'
-                    }`}
-                  >
-                    <span>{cluster.name}</span>
-                    {on && <X size={14} aria-hidden="true" />}
-                  </button>
-                </div>
-              );
-            })}
+            {layout.frames.map((box) => (
+              <div
+                key={box.key}
+                aria-hidden="true"
+                style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+                className={`absolute rounded-lg border ${MOVING} ${
+                  box.kind === 'plain' ? FRAMES.plain[box.level % 2] : FRAMES[box.kind]
+                } ${hot.includes(box.key) ? 'ring-2 ring-blue-500 dark:ring-blue-400' : ''}`}
+              />
+            ))}
 
-            {layout.domains.map((domain) => {
-              const on = selected.includes(domain.slug);
-              return (
-                <div key={domain.slug}>
-                  <div
-                    aria-hidden="true"
-                    style={{
-                      left: domain.x - domain.r,
-                      top: domain.y - domain.r,
-                      width: domain.r * 2,
-                      height: domain.r * 2,
-                    }}
-                    className={`absolute rounded-full border border-gray-200 dark:border-gray-700 ${MOVING} ${
-                      // On a band's grey, a domain is the colour of the page.
-                      domain.framed ? 'bg-white dark:bg-gray-800' : 'bg-gray-50 dark:bg-gray-900/40'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    dir="rtl"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setActive(null);
-                      onToggleDomains([domain.slug]);
-                    }}
-                    aria-pressed={on}
-                    title={`${domain.name}: ${formatCount(domain.dictionaries, DICTIONARY_FORMS)}، ${formatCount(domain.terms, TERM_FORMS)}. ${
-                      on ? 'اضغط لإلغاء الحصر في هذا المجال' : 'اضغط لعرض هذا المجال وحده'
-                    }`}
-                    style={{ left: domain.label.x, top: domain.label.y }}
-                    className={`absolute z-10 inline-flex h-[18px] -translate-x-1/2 -translate-y-1/2 items-center gap-0.5 whitespace-nowrap rounded px-1 text-xs font-semibold leading-none hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-blue-300 ${MOVING} ${
-                      on ? 'text-blue-700 dark:text-blue-300' : 'text-gray-600 dark:text-gray-300'
-                    }`}
-                  >
-                    <span>{domain.name}</span>
-                    {on && <X size={12} aria-hidden="true" />}
-                  </button>
-                </div>
-              );
-            })}
+            {layout.labels.map((label) => (
+              <div
+                key={label.key}
+                dir="rtl"
+                style={{ left: label.x, top: label.y, height: label.height }}
+                className={`absolute z-10 flex items-center whitespace-nowrap ${MOVING} ${
+                  label.flip ? '' : '-translate-x-full'
+                }`}
+              >
+                {label.segments.map((name, i) => (
+                  <Fragment key={name.id}>
+                    {i > 0 &&
+                      (name.joint ? (
+                        <span className="w-3.5 text-center text-xs text-gray-400">و</span>
+                      ) : (
+                        <ChevronLeft size={14} aria-hidden="true" className="text-gray-400" />
+                      ))}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setActive(null);
+                        onToggleDomains(name.slugs);
+                      }}
+                      onFocus={() =>
+                        ring(layout.frames.filter((f) => f.ids.includes(name.id)).map((f) => f.key))
+                      }
+                      onBlur={() => ring([])}
+                      aria-pressed={name.on}
+                      title={`${name.name}: ${formatCount(name.dictionaries, DICTIONARY_FORMS)}، ${formatCount(name.terms, TERM_FORMS)}. ${
+                        name.on ? 'اضغط لإلغاء الحصر في هذا الفرع' : 'اضغط لعرض هذا الفرع وحده'
+                      }`}
+                      className={`inline-flex h-full items-center gap-0.5 rounded px-1 leading-none hover:text-blue-700 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:hover:text-blue-300 ${
+                        label.large ? 'text-sm font-bold' : 'text-xs font-semibold'
+                      } ${
+                        name.on
+                          ? 'text-blue-700 dark:text-blue-300'
+                          : label.large
+                            ? 'text-gray-800 dark:text-gray-100'
+                            : 'text-gray-600 dark:text-gray-300'
+                      }`}
+                    >
+                      <span>{name.name}</span>
+                      {name.on && <X size={12} aria-hidden="true" />}
+                    </button>
+                  </Fragment>
+                ))}
+              </div>
+            ))}
 
             {layout.bubbles.map((bubble) => {
               const { dict, r } = bubble;
@@ -381,10 +406,14 @@ const BubbleMap = ({ dictionaries, selected, branches = null, onToggleDomains })
             ))}
           </div>
           <p>
-            كل دائرة معجم: مساحتها بعدد مصطلحاته، ولونها بنوعه. المعاجم مجموعة حسب مجالاتها
-            {layout.clusters.length > 0 && '، والمجالات حسب الفروع الكبرى في شجرة المجالات'}، والمعجم ذو
-            المجالين يظهر في كليهما. اضغط على اسم مجال{layout.clusters.length > 0 && ' أو فرع'}{' '}
-            لتكبيره وحده، وعلى دائرة لبطاقة معجمها.
+            كل دائرة معجم: مساحتها بعدد مصطلحاته، ولونها بنوعه
+            {index
+              ? '. المستطيلات فروع شجرة المجالات، الفرع داخل أصله، والمعجم في مستطيل مجاله'
+              : '. المعاجم مجموعة حسب مجالاتها'}
+            ، والمعجم ذو المجالين يظهر في كليهما.
+            {layout.frames.some((box) => box.kind === 'second') &&
+              ' الفرع التابع لأصلين يقع حيث يتقاطع مستطيلا أصليه.'}{' '}
+            اضغط على اسم فرع لتكبيره وحده، وعلى دائرة لبطاقة معجمها.
           </p>
         </div>
       )}

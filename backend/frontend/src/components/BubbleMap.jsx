@@ -1,6 +1,6 @@
 // src/components/BubbleMap.jsx
 //
-// «خريطة المعاجم» on /dictionaries: what the dictionaries cover, at a glance.
+// The map of dictionaries, the view «دوائر» of /dictionaries: what the dictionaries cover, at a glance.
 // The tree of domains is drawn as rectangles in rectangles («الطب» in «العلوم
 // الصحية» in «الفيزياء»...), and every dictionary is a circle in the rectangle
 // of its branch: its area is its number of terms, its colour its type. The
@@ -246,7 +246,7 @@ const BubbleMap = ({ dictionaries, selected, index = null, onToggleDomains }) =>
   };
 
   return (
-    <section aria-label="خريطة المعاجم">
+    <section aria-label="المعاجم دوائر داخل مجالاتها">
       <div
         ref={frame}
         className="rounded-lg border border-gray-200 bg-white p-2 dark:border-gray-700 dark:bg-gray-800 sm:p-4"

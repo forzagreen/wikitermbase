@@ -18,10 +18,11 @@ import { indexTree, matchDictionaries } from '../domainTree';
 const filtersOfView = (view, filters) =>
   view === 'tree' ? { ...filters, dict_type: [] } : filters;
 
+// Each label is the shape on the screen. The ids are in shared links: keep them.
 const VIEWS = [
-  { id: 'list', label: 'قائمة' },
-  { id: 'tree', label: 'شجرة المجالات' },
-  { id: 'map', label: 'خريطة المعاجم' },
+  { id: 'list', label: 'بطاقات' },
+  { id: 'tree', label: 'شجرة' },
+  { id: 'map', label: 'دوائر' },
 ];
 const viewOf = (params) => VIEWS.find(({ id }) => id === params.get('view'))?.id ?? 'list';
 
@@ -35,13 +36,13 @@ const Dictionaries = () => {
   // can be shared.
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // «شجرة المجالات» (`?view=tree`) shows the dictionaries on the tree of
+  // «شجرة» (`?view=tree`) shows the dictionaries on the tree of
   // domains instead of in one list; `&node=` is the branch selected in it.
   // The domains are a filter of both views: switching keeps them, and drops
   // the branch. The types are the list's alone: the tree has no row for them,
   // so it ignores `?dict_type=`, and going to the tree takes it off.
   //
-  // «خريطة المعاجم» (`?view=map`) draws the dictionaries the two filters keep
+  // «دوائر» (`?view=map`) draws the dictionaries the two filters keep
   // as circles, by number of terms, in the tree of domains drawn as rectangles
   // in rectangles: it needs the tree as well. Without the tree (the request
   // failed) it draws a rectangle per domain, none in another.
@@ -268,12 +269,15 @@ const Dictionaries = () => {
           </div>
         )}
 
-        {/* List or tree */}
+        {/* Cards, tree or circles */}
         {!loading && !error && (
-          <div className="mb-5 flex justify-center">
+          <div className="mb-5 flex flex-wrap items-center justify-center gap-x-3 gap-y-2">
+            <span id="view-label" className="text-sm text-gray-600 dark:text-gray-300">
+              منهج العرض:
+            </span>
             <div
               role="group"
-              aria-label="طريقة العرض"
+              aria-labelledby="view-label"
               className="inline-flex overflow-hidden rounded-lg border border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-800"
             >
               {VIEWS.map(({ id, label }) => (
@@ -353,10 +357,10 @@ const Dictionaries = () => {
         {!loading && !error && view === 'map' && (treeIndex || treeError) && (
           <p className="mb-4 text-sm text-gray-600 dark:text-gray-300">
             {!mapNarrowed
-              ? 'اختر مجالًا من الخريطة، أو خصّص البحث، لعرض بطاقات المعاجم هنا.'
+              ? 'اختر مجالًا من الرسم أعلاه، أو خصّص البحث، لعرض بطاقات المعاجم هنا.'
               : shown.length === 0
                 ? 'لا معجم هنا بعد.'
-                : `بطاقات ما في الخريطة: ${formatCount(shown.length, DICTIONARY_FORMS)}`}
+                : `بطاقات المعاجم المرسومة أعلاه: ${formatCount(shown.length, DICTIONARY_FORMS)}`}
           </p>
         )}
 

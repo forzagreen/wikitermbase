@@ -1,6 +1,6 @@
 // src/bubbleMap.js
 //
-// The layout of «خريطة المعاجم» on /dictionaries (BubbleMap.jsx): the tree of
+// The layout of the view «دوائر» of /dictionaries (BubbleMap.jsx): the tree of
 // domains drawn as rectangles in rectangles, with every dictionary a circle
 // whose area is its number of terms, inside the rectangle of its branch.
 // «الطب» is in «العلوم الصحية», which is in «الفيزياء»... as in the tree view,

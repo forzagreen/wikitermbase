@@ -1,6 +1,6 @@
 // src/components/DomainTree.jsx
 //
-// «شجرة المجالات» on /dictionaries: the tree of domains drawn as a graph,
+// «شجرة المجالات», the view «شجرة» of /dictionaries: the tree of domains drawn as a graph,
 // roots on the right, with the dictionaries hanging from its branches.
 //
 // - Every branch shows how many dictionaries it holds, itself and everything

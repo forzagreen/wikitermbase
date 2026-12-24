@@ -8,6 +8,7 @@ import DictionaryFilters from './DictionaryFilters';
 import { appendFilters, filtersFromParams, hasFilters } from '../filters';
 import DomainTags from './DomainTags';
 import DomainTree from './DomainTree';
+import BubbleMap from './BubbleMap';
 import { fetchDicts, fetchDomainTree, fetchStats } from '../api';
 import { DICTIONARY_FORMS, formatCount } from '../arabicCount';
 import { DICT_TYPES } from '../dictTypes';
@@ -20,7 +21,9 @@ const filtersOfView = (view, filters) =>
 const VIEWS = [
   { id: 'list', label: 'قائمة' },
   { id: 'tree', label: 'شجرة المجالات' },
+  { id: 'map', label: 'خريطة المعاجم' },
 ];
+const viewOf = (params) => VIEWS.find(({ id }) => id === params.get('view'))?.id ?? 'list';
 
 const Dictionaries = () => {
   const [dictionaries, setDictionaries] = useState([]);
@@ -37,7 +40,10 @@ const Dictionaries = () => {
   // The domains are a filter of both views: switching keeps them, and drops
   // the branch. The types are the list's alone: the tree has no row for them,
   // so it ignores `?dict_type=`, and going to the tree takes it off.
-  const view = searchParams.get('view') === 'tree' ? 'tree' : 'list';
+  //
+  // «خريطة المعاجم» (`?view=map`) draws the dictionaries the two filters keep
+  // as circles, by domain and by number of terms.
+  const view = viewOf(searchParams);
   const filters = useMemo(
     () => filtersOfView(view, filtersFromParams(searchParams)),
     [searchParams, view],
@@ -49,10 +55,8 @@ const Dictionaries = () => {
   const setPage = (next, options) => {
     const page = { view, node: selectedNode, filters, ...next };
     const params = new URLSearchParams();
-    if (page.view === 'tree') {
-      params.set('view', 'tree');
-      if (page.node) params.set('node', page.node);
-    }
+    if (page.view !== 'list') params.set('view', page.view);
+    if (page.view === 'tree' && page.node) params.set('node', page.node);
     appendFilters(params, filtersOfView(page.view, page.filters));
     setSearchParams(params, options);
   };
@@ -127,9 +131,19 @@ const Dictionaries = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [dictionaries, filters]);
 
+  // The dictionaries the filters keep: the list's cards, the map's circles.
+  const kept = useMemo(
+    () => dictionaries.filter((dict) => inDomains(dict) && inTypes(dict)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [dictionaries, filters],
+  );
+  // The cards under the map are those of the filters: none while nothing
+  // narrows it, as under the tree.
+  const mapNarrowed = hasFilters(filters);
   const shown = useMemo(
     () => {
-      if (view === 'list') return dictionaries.filter((dict) => inDomains(dict) && inTypes(dict));
+      if (view === 'list') return kept;
+      if (view === 'map') return mapNarrowed ? kept : [];
       if (!treeNarrowed) return [];
       const within = treeNode ? treeIndex.dictionariesBelow(treeNode.id) : null;
       return dictionaries.filter(
@@ -137,14 +151,24 @@ const Dictionaries = () => {
       );
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [dictionaries, filters, view, treeIndex, treeNode, treeMatches]
+    [dictionaries, kept, mapNarrowed, view, treeIndex, treeNode, treeMatches]
   );
-  const filtered = view === 'list' ? shown.length !== dictionaries.length : treeNarrowed;
+  const filtered =
+    view === 'tree' ? treeNarrowed : view === 'map' ? mapNarrowed : shown.length !== dictionaries.length;
   // A click on a card's tag narrows the list to it, a second one widens it.
   const toggleOne = (key, slug) =>
     selectFilters({
       ...filters,
       [key]: filters[key].length === 1 && filters[key][0] === slug ? [] : [slug],
+    });
+  // A click on a domain's name in the map adds it to the selection, or takes
+  // it off, as its pill above the map does.
+  const toggleDomain = (slug) =>
+    selectFilters({
+      ...filters,
+      domain: filters.domain.includes(slug)
+        ? filters.domain.filter((s) => s !== slug)
+        : [...filters.domain, slug],
     });
 
   // Total term count comes from /api/v1/stats (same source as the home
@@ -268,8 +292,8 @@ const Dictionaries = () => {
           </div>
         )}
 
-        {/* The filters, at the same place in both views: they narrow the
-            list, or (the domains only) the tree and the cards under it. */}
+        {/* The filters, at the same place in every view: they narrow the
+            list, the map, or (the domains only) the tree, and the cards. */}
         {!loading && !error && (
           <DictionaryFilters
             className="mb-6"
@@ -277,7 +301,7 @@ const Dictionaries = () => {
             dictTypes={facets.dictTypes}
             filters={filters}
             onChange={selectFilters}
-            types={view === 'list'}
+            types={view !== 'tree'}
           />
         )}
       </div>
@@ -307,6 +331,23 @@ const Dictionaries = () => {
       )}
 
       <div className="max-w-6xl mx-auto px-4 pb-12 w-full">
+        {!loading && !error && view === 'map' && (
+          <>
+            <BubbleMap
+              dictionaries={kept}
+              selected={filters.domain}
+              onToggleDomain={toggleDomain}
+            />
+            <p className="mb-4 mt-6 text-sm text-gray-600 dark:text-gray-300">
+              {!mapNarrowed
+                ? 'اختر مجالًا من الخريطة، أو خصّص البحث، لعرض بطاقات المعاجم هنا.'
+                : shown.length === 0
+                  ? 'لا معجم هنا بعد.'
+                  : `بطاقات ما في الخريطة: ${formatCount(shown.length, DICTIONARY_FORMS)}`}
+            </p>
+          </>
+        )}
+
         {!loading && !error && view === 'tree' && treeIndex && (
           <p className="mb-4 text-sm text-gray-600 dark:text-gray-300">
             {!treeNarrowed

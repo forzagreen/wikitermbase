@@ -28,6 +28,14 @@ import PageLinkDemo from './components/PageLinkDemo';
 export const FEATURES = [
   {
     // Keep the ids stable: they are what the browser remembers having seen.
+    id: 'dictionary-map',
+    date: '2026-12-24',
+    title: 'خريطة المعاجم في صفحة المعاجم',
+    body:
+      'في صفحة المعاجم عرض ثالث، «خريطة المعاجم»: كل معجم دائرة مساحتها بعدد مصطلحاته ولونها بنوعه، والمعاجم مجموعة حسب مجالاتها، فترى بنظرة واحدة أيّ المجالات أوفر مصطلحات وأيّ المعاجم أكبر. مرّر المؤشر على دائرة لترى معجمها، واضغط عليها لتثبيت بطاقته وفتحه، واضغط على اسم مجال لتكبيره وحده.',
+    link: { to: '/dictionaries?view=map', label: 'افتح الخريطة' },
+  },
+  {
     id: 'domain-tree',
     date: '2026-12-22',
     title: 'شجرة المجالات في صفحة المعاجم',

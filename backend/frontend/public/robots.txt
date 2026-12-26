@@ -1,0 +1,28 @@
+# https://wikitermbase.toolforge.org
+#
+# Want all the data? Please download it instead of crawling the search. It is
+# the whole database, free (CC BY 4.0) and updated whenever the site's is:
+#   https://huggingface.co/datasets/forzagreen/arabterm (Parquet, about 40 MB)
+#   https://github.com/forzagreen/arabterm (SQLite, SQL dumps)
+#
+# Without this file Toolforge answers with a default that blocks every crawler.
+
+# Fetchers that open a page because a person asked their assistant to: the
+# whole site, search included. /llms.txt says how to search.
+User-agent: Claude-User
+User-agent: ChatGPT-User
+User-agent: Perplexity-User
+User-agent: MistralAI-User
+Allow: /
+
+# Crawlers: the pages, and what they load, but not the search. Every search is
+# a full-text query on a small shared database, and there is no end of them.
+User-agent: *
+Allow: /api/v1/dicts$
+Allow: /api/v1/domains$
+Allow: /api/v1/domains/tree$
+Allow: /api/v1/stats$
+Disallow: /api/
+Disallow: /mcp
+Disallow: /ui/
+Disallow: /*?

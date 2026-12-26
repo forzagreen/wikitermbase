@@ -194,6 +194,47 @@ def shape_group(group: dict, match_rank: Callable[[dict], int]) -> Term:
     )
 
 
+def find_term(
+    search: Callable[..., dict],
+    match_rank: Callable[[dict, str], int],
+    term: str,
+    domains: list[str],
+    limit: int,
+) -> SearchResult:
+    """Search one term and shorten what is found, for search_term and for the
+    page without JavaScript (plain_html.py). `term` is a clean_term().
+
+    An unknown domain is search()'s HTTPException, a 422.
+    """
+    q = f'"{term}"'
+    found = search(
+        q=q,
+        include_descriptions=False,
+        limit=limit,
+        offset=0,
+        domain=domains or None,
+    )
+    params = [("q", term), *(("domain", domain) for domain in domains)]
+    return SearchResult(
+        number_results=found["number_groups"],
+        results=[
+            shape_group(group, lambda occurrence: match_rank(occurrence, q))
+            for group in found["groups"]
+        ],
+        domains={
+            facet["name_tech"]: facet["number_groups"]
+            for facet in found["domains"][:MAX_DOMAINS]
+        },
+        more_url=f"{SITE_URL}?{urlencode(params)}",
+    )
+
+
+def clean_term(term: str) -> str:
+    """The term as the phrase search takes it: a quote in it would end the
+    phrase."""
+    return " ".join(term.replace('"', " ").split())
+
+
 def build_server(
     search: Callable[..., dict],
     list_domains: Callable[[], dict],
@@ -238,20 +279,13 @@ def build_server(
             int, Field(ge=1, le=MAX_LIMIT, description="Results to return.")
         ] = DEFAULT_LIMIT,
     ) -> SearchResult:
-        # The quotes make it a phrase search, as on the site; a quote in the
-        # term would end the phrase.
-        term = " ".join(term.replace('"', " ").split())
+        term = clean_term(term)
         if not term:
             raise ToolError("The term is empty.")
         logger.info("mcp search_term term=%r domain=%r limit=%d", term, domain, limit)
-        q = f'"{term}"'
         try:
-            found = search(
-                q=q,
-                include_descriptions=False,
-                limit=limit,
-                offset=0,
-                domain=[domain] if domain else None,
+            return find_term(
+                search, match_rank, term, [domain] if domain else [], limit
             )
         except HTTPException as error:
             if error.status_code != 422:
@@ -259,19 +293,6 @@ def build_server(
             raise ToolError(
                 f"Unknown domain: {domain!r}. list_domains gives the values."
             ) from error
-        params = {"q": term} | ({"domain": domain} if domain else {})
-        return SearchResult(
-            number_results=found["number_groups"],
-            results=[
-                shape_group(group, lambda occurrence: match_rank(occurrence, q))
-                for group in found["groups"]
-            ],
-            domains={
-                facet["name_tech"]: facet["number_groups"]
-                for facet in found["domains"][:MAX_DOMAINS]
-            },
-            more_url=f"{SITE_URL}?{urlencode(params)}",
-        )
 
     @server.tool(
         name="list_domains",

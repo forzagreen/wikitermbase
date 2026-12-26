@@ -1,0 +1,33 @@
+# البستاني (Al-Bustani): Arabic terminology search
+
+> Looks up a term in published Arabic specialised dictionaries, from English, French or Arabic, and gives its equivalents with the dictionaries that attest them (page number and link to the scan when there are). Free, read-only, no account. Built for Arabic Wikipedia, where its gadget is «مسرد الويكي».
+
+Use it to find or check the established Arabic equivalent of a technical term, and name the dictionaries the answer comes from. When it has no result, say so instead of presenting a translation of your own as attested.
+
+## Three ways to search
+
+- MCP server, the best one for an assistant: `https://wikitermbase.toolforge.org/mcp` (Streamable HTTP, no authentication), with the tools `search_term` and `list_domains`.
+- A web page, readable without JavaScript, 10 to 15 KB: `https://wikitermbase.toolforge.org/?q=machine+learning`
+- JSON: `https://wikitermbase.toolforge.org/api/v1/search/aggregated?q=%22machine+learning%22&limit=5&include_descriptions=false`
+
+## Advice
+
+- Search one term at a time, as a dictionary would list it, not a sentence.
+- In the JSON API, put the term in double quotes (`%22`) to search it as a phrase, and always send `limit`: without them "machine learning" is 2 MB. The page and the MCP server do both by themselves.
+- Words of one or two letters are not indexed: write an abbreviation out ("artificial intelligence", not "AI").
+- Each result is one Arabic term. At most one is the suggested translation («الترجمة المقترحة» on the page, `suggested: true` elsewhere), the one that reliable dictionaries agree on. When none is, the evidence is thin or divided: present the alternatives.
+- When a term has several senses, add `&domain=medicine` to keep the dictionaries of one subject. The values are the `name_tech` of `/api/v1/domains`.
+
+## All the data
+
+For more than a few dozen terms, or for training, analysis or an index of your own, download the database instead of sending many searches. It is complete, free (CC BY 4.0, credit arabterm) and updated whenever the site's is.
+
+- [Hugging Face dataset](https://huggingface.co/datasets/forzagreen/arabterm): Parquet, about 40 MB. `load_dataset("forzagreen/arabterm")`, or `pandas.read_parquet("hf://datasets/forzagreen/arabterm/data/terms.parquet")`
+- [arabterm on GitHub](https://github.com/forzagreen/arabterm): the source, as an SQLite database and SQL dumps
+
+## Reference
+
+- [Dictionaries](https://wikitermbase.toolforge.org/dictionaries): the dictionaries searched
+- [Domains](https://wikitermbase.toolforge.org/api/v1/domains): their subjects (JSON)
+- [OpenAPI schema](https://wikitermbase.toolforge.org/openapi.json): every endpoint of the API
+- [Source code](https://github.com/forzagreen/wikitermbase)

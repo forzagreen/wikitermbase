@@ -1,4 +1,5 @@
 import configparser
+import contextlib
 import dataclasses
 import itertools
 import logging
@@ -21,9 +22,10 @@ from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
 try:
-    from . import domain_tree, morphology  # gunicorn backend.app:app
+    from . import domain_tree, mcp_server, morphology  # gunicorn backend.app:app
 except ImportError:
     import domain_tree  # pytest imports `app` with backend/ on sys.path
+    import mcp_server
     import morphology
 
 # ToolsDB gives a tool 20 connections in all (max_user_connections), and every
@@ -112,7 +114,17 @@ TAGS_METADATA = [
     },
 ]
 
+
+@contextlib.asynccontextmanager
+async def lifespan(_app: FastAPI):
+    # /mcp (see the end of this module) answers only while this runs. It is
+    # started in each worker, after the fork.
+    async with mcp_tools.session_manager.run():
+        yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="WikiTermBase API",
     summary="Multilingual (Arabic / English / French) terminology lookup for Arabic Wikipedia.",
     description=APP_DESCRIPTION,
@@ -1818,6 +1830,13 @@ def favicon():
 
 app.mount("/assets", StaticFiles(directory=ASSETS_DIR), name="assets")
 app.mount("/icons", StaticFiles(directory=ICONS_DIR), name="icons")
+
+# The search as tools for AI assistants (MCP). The route is taken as it is, rather
+# than mounted, which would serve it at /mcp/ and redirect /mcp.
+mcp_tools = mcp_server.build_server(
+    search=search_aggregated, list_domains=list_domains, match_rank=query_match_rank
+)
+app.router.routes.extend(mcp_server.http_app(mcp_tools).routes)
 
 # The Procfile starts gunicorn with --preload, so this runs once in the master
 # and the forked workers share the ~150 MB lexicon instead of loading it each.

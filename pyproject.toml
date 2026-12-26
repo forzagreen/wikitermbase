@@ -8,6 +8,7 @@ dependencies = [
     "fastapi",
     "gunicorn",
     "httpx>=0.28.1",
+    "mcp>=2.4",
     "pymysql",
     "sentry-sdk[fastapi]",
     "sqlalchemy",

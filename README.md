@@ -10,6 +10,7 @@
   - [Testing the Gadget](#testing-the-gadget)
 - [Backend](#backend)
   - [API](#api)
+  - [MCP server](#mcp-server)
   - [API on Toolforge](#api-on-toolforge)
     - [Initial Setup](#initial-setup)
     - [Updating the Codebase](#updating-the-codebase)
@@ -211,6 +212,22 @@ locally, no database. The site shows it under each result when «التحليل 
 settings panel (⚙), pairing the verbs with their senses on Wikidata and conjugating them with
 [mazini](https://github.com/forzagreen/mazini-js). Rebuild the verbs index with
 `uv run python backend/build_verbs_index.py`.
+
+### MCP server
+
+`/mcp` offers the search to AI assistants as tools ([Model Context Protocol](https://modelcontextprotocol.io),
+Streamable HTTP, public and read-only like the API):
+
+- `search_term(term, domain?, limit=5)`: the Arabic, English and French equivalents of a term, with at
+  most three dictionaries for each (page link and Arabic Wikipedia citation);
+- `list_domains()`: the subjects a search can be narrowed to.
+
+It is the aggregated search in a few KB instead of up to 1.5 MB. Programs should keep using the API.
+To try it with Claude Code, against a local backend (`make run`):
+
+```bash
+claude mcp add --transport http bustani http://localhost:5001/mcp
+```
 
 ### API on Toolforge (Build Service)
 

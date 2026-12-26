@@ -92,6 +92,9 @@ standardise vocabulary on [Arabic Wikipedia](https://ar.wikipedia.org/wiki/وي�
 Backed by a MariaDB full-text search (`MATCH ... AGAINST` in natural-language mode) over a
 dataset curated in the [arabterm](https://github.com/forzagreen/arabterm) repository.
 
+AI assistants can use the search as tools through the MCP server at
+`https://wikitermbase.toolforge.org/mcp` ([how to connect one](https://wikitermbase.toolforge.org/ai)).
+
 Source code: [github.com/forzagreen/wikitermbase](https://github.com/forzagreen/wikitermbase).
 """.strip()
 
@@ -1812,6 +1815,7 @@ def healthz():
 @app.get("/", include_in_schema=False)
 @app.get("/dictionaries", include_in_schema=False)
 @app.get("/tools", include_in_schema=False)
+@app.get("/ai", include_in_schema=False)
 @app.get("/ui/search/raw", include_in_schema=False)
 def index():
     return FileResponse(INDEX_HTML)

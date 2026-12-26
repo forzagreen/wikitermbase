@@ -111,6 +111,12 @@ def test_answers_on_the_public_host_from_any_origin_without_a_session(http):
     assert "mcp-session-id" not in response.headers
 
 
+def test_the_guide_page_is_served(http):
+    response = http.get("/ai")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+
+
 def test_refuses_a_large_body(http):
     big = "x" * (mcp_server.MAX_BODY_SIZE + 1)
     assert rpc(http, "tools/list", {"x": big}).status_code == 413

@@ -6,7 +6,7 @@
 import { useState, useEffect } from 'react';
 import {
   ExternalLink, BookOpen, Github, Play, Database, Code, FlaskConical,
-  Layers, Languages, Sparkles, Hammer, Search, ArrowLeft, WandSparkles, ScanText,
+  Layers, Languages, Sparkles, Hammer, Search, ArrowLeft, WandSparkles, ScanText, Bot,
 } from 'lucide-react';
 import SiteHeader from './SiteHeader';
 import SiteFooter from './SiteFooter';
@@ -24,6 +24,7 @@ const LINK_KINDS = {
   hf: { icon: Database, label: 'Hugging Face' },
   wiki: { icon: BookOpen, label: 'ويكي' },
   api: { icon: Code, label: 'API' },
+  ai: { icon: Bot, label: 'في مساعدك الذكي' },
 };
 
 const LinkChip = ({ kind, href, label }) => {
@@ -189,7 +190,7 @@ const LEVELS = [
         latin: 'bustani',
         icon: Languages,
         description:
-          'هذا الموقع، مدونة المصطلح العربي: بحث موحّد في المعاجم المصطلحية العربية/الإنجليزية/الفرنسية، مع ترشيح الترجمة الأكثر شيوعًا ورمز الاستشهاد الجاهز. اسمه نسبةً إلى بطرس البستاني، صاحب «محيط المحيط». متاح أيضًا كواجهة برمجية، وداخل ويكيبيديا العربية باسم أداة «مسرد الويكي».',
+          'هذا الموقع، مدونة المصطلح العربي: بحث موحّد في المعاجم المصطلحية العربية/الإنجليزية/الفرنسية، مع ترشيح الترجمة الأكثر شيوعًا ورمز الاستشهاد الجاهز. اسمه نسبةً إلى بطرس البستاني، صاحب «محيط المحيط». متاح أيضًا كواجهة برمجية، وفي مساعدات الذكاء الاصطناعي، وداخل ويكيبيديا العربية باسم أداة «مسرد الويكي».',
         facts: (stats) => [
           formatCount(stats?.number_terms, TERM_FORMS),
           formatCount(stats?.number_dictionaries, DICTIONARY_FORMS),
@@ -197,6 +198,7 @@ const LEVELS = [
         links: [
           { kind: 'github', href: 'https://github.com/forzagreen/wikitermbase' },
           { kind: 'api', href: '/docs' },
+          { kind: 'ai', href: '/ai' },
           { kind: 'wiki', href: 'https://ar.wikipedia.org/wiki/ويكيبيديا:مسرد_الويكي', label: 'أداة ويكيبيديا' },
         ],
       },

@@ -223,11 +223,15 @@ Streamable HTTP, public and read-only like the API):
 - `list_domains()`: the subjects a search can be narrowed to.
 
 It is the aggregated search in a few KB instead of up to 1.5 MB. Programs should keep using the API.
-To try it with Claude Code, against a local backend (`make run`):
+The address to give an assistant is `https://wikitermbase.toolforge.org/mcp`, without authentication.
+<https://wikitermbase.toolforge.org/ai> explains, in Arabic, how to add it to Claude and ChatGPT. In Claude Code:
 
 ```bash
-claude mcp add --transport http bustani http://localhost:5001/mcp
+claude mcp add --transport http bustani https://wikitermbase.toolforge.org/mcp
 ```
+
+For development, `make run` serves it at `http://localhost:5001/mcp`, which only a client on the same
+machine can reach (Claude Code can, the Claude and ChatGPT apps connect from their own servers).
 
 ### API on Toolforge (Build Service)
 

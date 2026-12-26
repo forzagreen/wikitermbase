@@ -5,7 +5,7 @@
 // use `min-h-screen flex flex-col` so the footer sits at the bottom even
 // when the content is short.
 import { Link } from 'react-router';
-import { BookOpen, Wrench, Code, Github, ExternalLink } from 'lucide-react';
+import { BookOpen, Wrench, Code, Github, ExternalLink, Bot } from 'lucide-react';
 import { WIKI_GADGET_URL, GITHUB_URL } from '../siteLinks';
 
 const linkClasses =
@@ -15,6 +15,7 @@ const FOOTER_LINKS = [
   { to: '/dictionaries', icon: BookOpen, label: 'قائمة المعاجم' },
   { to: '/tools', icon: Wrench, label: 'أدوات التحليل اللغوي' },
   { href: WIKI_GADGET_URL, icon: ExternalLink, label: 'أداة ويكيبيديا' },
+  { to: '/ai', icon: Bot, label: 'في مساعدك الذكي' },
   { href: '/docs', icon: Code, label: 'واجهة برمجية (API)' },
   { href: GITHUB_URL, icon: Github, label: 'GitHub' },
 ];

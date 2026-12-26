@@ -28,6 +28,14 @@ import PageLinkDemo from './components/PageLinkDemo';
 export const FEATURES = [
   {
     // Keep the ids stable: they are what the browser remembers having seen.
+    id: 'ai-assistant',
+    date: '2026-12-26',
+    title: 'البستاني في مساعدك الذكي',
+    body:
+      'صار بإمكان مساعدات الذكاء الاصطناعي، مثل Claude، أن تبحث بنفسها في معاجم البستاني: تسأل مساعدك عن مصطلح، أو تلصق نصًّا ليراجع مصطلحاته، فيجيبك ذاكرًا المعاجم التي اعتمد عليها وأرقام صفحاتها إن وُجدت. أضف عنوان الخدمة في إعدادات مساعدك مرة واحدة، مجانًا ودون حساب في هذا الموقع. في الصفحة الجديدة العنوان وأمثلة لأسئلة جاهزة للنسخ.',
+    link: { to: '/ai', label: 'العنوان والأمثلة' },
+  },
+  {
     id: 'dictionary-map',
     date: '2026-12-24',
     title: 'المعاجم دوائر في صفحة المعاجم',

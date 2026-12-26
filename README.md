@@ -224,14 +224,8 @@ Streamable HTTP, public and read-only like the API):
 
 It is the aggregated search in a few KB instead of up to 1.5 MB. Programs should keep using the API.
 The address to give an assistant is `https://wikitermbase.toolforge.org/mcp`, without authentication.
-<https://wikitermbase.toolforge.org/ai> explains, in Arabic, how to add it to Claude and ChatGPT. In Claude Code:
-
-```bash
-claude mcp add --transport http bustani https://wikitermbase.toolforge.org/mcp
-```
-
-For development, `make run` serves it at `http://localhost:5001/mcp`, which only a client on the same
-machine can reach (Claude Code can, the Claude and ChatGPT apps connect from their own servers).
+The site presents it on [/ai](https://wikitermbase.toolforge.org/ai). `make run` serves it at
+`http://localhost:5001/mcp`.
 
 ### API on Toolforge (Build Service)
 

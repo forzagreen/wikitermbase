@@ -93,7 +93,7 @@ Backed by a MariaDB full-text search (`MATCH ... AGAINST` in natural-language mo
 dataset curated in the [arabterm](https://github.com/forzagreen/arabterm) repository.
 
 AI assistants can use the search as tools through the MCP server at
-`https://wikitermbase.toolforge.org/mcp` ([how to connect one](https://wikitermbase.toolforge.org/ai)).
+`https://wikitermbase.toolforge.org/mcp` ([presentation](https://wikitermbase.toolforge.org/ai)).
 
 Source code: [github.com/forzagreen/wikitermbase](https://github.com/forzagreen/wikitermbase).
 """.strip()

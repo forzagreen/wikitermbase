@@ -23,12 +23,13 @@ from sqlalchemy.pool import QueuePool
 
 try:
     # gunicorn backend.app:app
-    from . import domain_tree, mcp_server, morphology, plain_html
+    from . import domain_tree, mcp_server, morphology, plain_html, tracing
 except ImportError:
     import domain_tree  # pytest imports `app` with backend/ on sys.path
     import mcp_server
     import morphology
     import plain_html
+    import tracing
 
 # ToolsDB gives a tool 20 connections in all (max_user_connections), and every
 # gunicorn worker has its own pool: 2 pods of 4 workers, 3 pods while a deploy
@@ -69,19 +70,12 @@ def setup_sentry():
     if "TOOL_REPLICA_USER" not in os.environ:  # Toolforge only
         return
 
-    def traces_sampler(sampling_context):
-        # Capture only /api/v1/search/aggregated transactions so the shared
-        # quota isn't burned on static assets and lower-value endpoints.
-        asgi_scope = sampling_context.get("asgi_scope") or {}
-        if asgi_scope.get("path") == "/api/v1/search/aggregated":
-            return 1.0
-        return 0.0
-
     sentry_sdk.init(
         dsn="https://8b5085bb300d843114fe9414af77ed76@o91475.ingest.us.sentry.io/4508865550286848",
         # Do not track PII (Personally Identifiable Information)
         send_default_pii=False,
-        traces_sampler=traces_sampler,
+        traces_sampler=tracing.traces_sampler,
+        before_send_transaction=tracing.before_send_transaction,
     )
 
 
@@ -161,20 +155,13 @@ app.add_middleware(
 
 
 @app.middleware("http")
-async def tag_referer(request: Request, call_next):
-    if request.url.path == "/api/v1/search/aggregated":
-        # Tag the request's origin to split arwiki gadget vs Toolforge UI traffic.
-        referer = request.headers.get("referer", "")
-        if referer.startswith("https://ar.wikipedia.org/"):
-            referer_source = "arwiki"
-        elif referer.startswith("https://wikitermbase.toolforge.org/"):
-            referer_source = "toolforge"
-        elif referer:
-            referer_source = "other"
-        else:
-            referer_source = "none"
-        sentry_sdk.set_tag("referer.source", referer_source)
-        sentry_sdk.set_tag("referer", referer[:200])
+async def tag_source(request: Request, call_next):
+    source = tracing.source(request.scope)
+    if source:
+        sentry_sdk.set_tag("referer.source", source)
+        sentry_sdk.set_tag("referer", request.headers.get("referer", "")[:200])
+        agent = request.headers.get("user-agent", "")
+        sentry_sdk.set_tag("client", tracing.client(agent))
     return await call_next(request)
 
 

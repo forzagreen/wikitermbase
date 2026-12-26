@@ -42,10 +42,20 @@ const CASES = [
   { skin: 'contenttranslation', viewport: DESKTOP, url: 'https://ar.wikipedia.org/wiki/Special:ContentTranslation' },
 ];
 
+// Added to the browser's own user agent, so that the API counts these searches
+// apart from those of readers (TEST_AGENT in backend/tracing.py).
+const TEST_AGENT = 'wikitermbase-tests';
+async function defaultUserAgent(browser) {
+  const page = await browser.newPage();
+  const userAgent = await page.evaluate(() => navigator.userAgent);
+  await page.close();
+  return userAgent;
+}
+
 async function runCase(browserName, browser, c) {
   const label = c.label || c.skin;
   const r = { browser: browserName, skin: label, ok: false, pageErrors: [], consoleErrors: [], steps: {} };
-  const ctxOpts = { viewport: c.viewport, locale: 'ar' };
+  const ctxOpts = { viewport: c.viewport, locale: 'ar', userAgent: `${await defaultUserAgent(browser)} ${TEST_AGENT}` };
   if (c.mobile) { ctxOpts.hasTouch = true; if (browserName !== 'firefox') ctxOpts.isMobile = true; }
   const ctx = await browser.newContext(ctxOpts);
   const page = await ctx.newPage();

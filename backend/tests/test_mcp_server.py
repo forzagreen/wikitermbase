@@ -103,6 +103,8 @@ def test_lists_the_two_tools_read_only(http):
     assert [tool["name"] for tool in tools] == ["search_term", "list_domains"]
     assert all(tool["annotations"]["readOnlyHint"] for tool in tools)
     assert tools[0]["inputSchema"]["required"] == ["term"]
+    # Without it the assistant pastes the citation in the middle of a sentence.
+    assert "<ref>" in tools[0]["description"]
 
 
 def test_answers_on_the_public_host_from_any_origin_without_a_session(http):

@@ -57,7 +57,8 @@ when none has it, the evidence is thin or divided, so present the alternatives. 
 `exact` false only contain the term in a longer expression, or in a definition. When a term has
 several senses, pass `domain` to keep the dictionaries of one subject.
 
-`citation` is wikitext for Arabic Wikipedia: use it only when writing an article there.
+`citation` is wikitext for Arabic Wikipedia: use it only when writing an article there, and always
+inside a reference, <ref>{{…}}</ref>, or the whole citation shows up in the middle of the text.
 """.strip()
 
 DOMAINS_DESCRIPTION = """
@@ -82,7 +83,9 @@ class Source(BaseModel):
     url: str | None = Field(
         **OPTIONAL, description="The page in a scan, or the entry online."
     )
-    citation: str | None = Field(**OPTIONAL, description="Arabic Wikipedia wikitext.")
+    citation: str | None = Field(
+        **OPTIONAL, description="Arabic Wikipedia wikitext, to put inside <ref></ref>."
+    )
 
 
 class Term(BaseModel):

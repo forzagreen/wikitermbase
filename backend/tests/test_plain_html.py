@@ -190,6 +190,13 @@ def test_text_files_are_served(name):
     assert response.headers["cache-control"] == "max-age=3600"
 
 
+@pytest.mark.parametrize("path", ["/robots.txt", "/llms.txt", "/", "/openapi.json"])
+def test_bots_are_told_where_to_download_everything(path):
+    content = http.get(path).text
+    assert plain_html.DATASET_URL in content
+    assert plain_html.DATABASE_URL in content
+
+
 def test_robots_opens_the_search_to_assistants_only():
     robots = RobotFileParser()
     robots.parse(http.get("/robots.txt").text.splitlines())

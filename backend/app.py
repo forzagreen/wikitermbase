@@ -96,6 +96,11 @@ standardise vocabulary on [Arabic Wikipedia](https://ar.wikipedia.org/wiki/وي�
 Backed by a MariaDB full-text search (`MATCH ... AGAINST` in natural-language mode) over a
 dataset curated in the [arabterm](https://github.com/forzagreen/arabterm) repository.
 
+**Need all the data, or many terms?** Please download it instead of sending many searches: the
+whole database is on [Hugging Face](https://huggingface.co/datasets/forzagreen/arabterm) (Parquet)
+and in the [arabterm](https://github.com/forzagreen/arabterm) repository (SQLite, SQL dumps),
+under CC BY 4.0, updated whenever this service is.
+
 AI assistants can use the search as tools through the MCP server at
 `https://wikitermbase.toolforge.org/mcp` ([presentation](https://wikitermbase.toolforge.org/ai)).
 

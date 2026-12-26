@@ -17,7 +17,13 @@ Use it to find or check the established Arabic equivalent of a technical term, a
 - Words of one or two letters are not indexed: write an abbreviation out ("artificial intelligence", not "AI").
 - Each result is one Arabic term. At most one is the suggested translation («الترجمة المقترحة» on the page, `suggested: true` elsewhere), the one that reliable dictionaries agree on. When none is, the evidence is thin or divided: present the alternatives.
 - When a term has several senses, add `&domain=medicine` to keep the dictionaries of one subject. The values are the `name_tech` of `/api/v1/domains`.
-- Please do not crawl the search. The whole database is free to download from arabterm, below.
+
+## All the data
+
+For more than a few dozen terms, or for training, analysis or an index of your own, download the database instead of sending many searches. It is complete, free (CC BY 4.0, credit arabterm) and updated whenever the site's is.
+
+- [Hugging Face dataset](https://huggingface.co/datasets/forzagreen/arabterm): Parquet, about 40 MB. `load_dataset("forzagreen/arabterm")`, or `pandas.read_parquet("hf://datasets/forzagreen/arabterm/data/terms.parquet")`
+- [arabterm on GitHub](https://github.com/forzagreen/arabterm): the source, as an SQLite database and SQL dumps
 
 ## Reference
 
@@ -25,4 +31,3 @@ Use it to find or check the established Arabic equivalent of a technical term, a
 - [Domains](https://wikitermbase.toolforge.org/api/v1/domains): their subjects (JSON)
 - [OpenAPI schema](https://wikitermbase.toolforge.org/openapi.json): every endpoint of the API
 - [Source code](https://github.com/forzagreen/wikitermbase)
-- [arabterm](https://github.com/forzagreen/arabterm): the database itself

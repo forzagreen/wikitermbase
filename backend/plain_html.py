@@ -24,6 +24,10 @@ except ImportError:
 
 ROOT = '<div id="root"></div>'
 
+# The whole database, for who would otherwise send thousands of searches.
+DATASET_URL = "https://huggingface.co/datasets/forzagreen/arabterm"
+DATABASE_URL = "https://github.com/forzagreen/arabterm"
+
 HOME = "/"
 RAW_SEARCH = "/ui/search/raw"
 DICTIONARIES = "/dictionaries"
@@ -184,6 +188,10 @@ def page(path: str, term: str = "", data: str = "") -> str:
         link("/llms.txt", "llms.txt")
         + "، دليل البحث للمساعدات الذكية والبرامج (بالإنجليزية)",
         link("/docs", "الواجهة البرمجية (API)"),
+        "قاعدة البيانات كاملةً للتنزيل، بدل كثرة طلبات البحث: "
+        + link(DATASET_URL, "Hugging Face")
+        + " أو "
+        + link(DATABASE_URL, "GitHub"),
         link("https://github.com/forzagreen/wikitermbase", "الشيفرة المصدرية"),
     ]
     return (

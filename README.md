@@ -231,6 +231,8 @@ The site presents it on [/ai](https://wikitermbase.toolforge.org/ai). `make run`
 
 - [/robots.txt](https://wikitermbase.toolforge.org/robots.txt) lets the page fetchers of assistants use the
   search, and crawlers read the pages but not the search. Without it Toolforge blocks them all.
+- Who wants all the data is sent to the [Hugging Face dataset](https://huggingface.co/datasets/forzagreen/arabterm)
+  or the [arabterm](https://github.com/forzagreen/arabterm) repository, instead of sending many searches.
 - [/llms.txt](https://wikitermbase.toolforge.org/llms.txt) explains how to search.
 - Every page can be read without JavaScript, the results of a search included:
   `curl 'https://wikitermbase.toolforge.org/?q=machine+learning'`.

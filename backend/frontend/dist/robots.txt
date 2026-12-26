@@ -1,4 +1,10 @@
 # https://wikitermbase.toolforge.org
+#
+# Want all the data? Please download it instead of crawling the search. It is
+# the whole database, free (CC BY 4.0) and updated whenever the site's is:
+#   https://huggingface.co/datasets/forzagreen/arabterm (Parquet, about 40 MB)
+#   https://github.com/forzagreen/arabterm (SQLite, SQL dumps)
+#
 # Without this file Toolforge answers with a default that blocks every crawler.
 
 # Fetchers that open a page because a person asked their assistant to: the

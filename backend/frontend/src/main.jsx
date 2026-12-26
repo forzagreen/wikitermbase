@@ -6,6 +6,7 @@ import App from './App'
 import RawSearch from './components/RawSearch'
 import Dictionaries from './components/Dictionaries'
 import Tools from './components/Tools'
+import AssistantGuide from './components/AssistantGuide'
 import './index.css'
 // Registers <ecosystem-switcher> (the «أدوات التحليل اللغوي» menu in the header).
 import './ecosystem-switcher'
@@ -26,6 +27,10 @@ const router = createBrowserRouter([
   {
     path: "/tools",
     element: <Tools />,
+  },
+  {
+    path: "/ai",
+    element: <AssistantGuide />,
   },
 ]);
 

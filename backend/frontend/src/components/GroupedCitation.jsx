@@ -40,7 +40,7 @@ const GroupedCitationPopup = ({ citations }) => {
           {copied ? (
             <>
               <Check size={16} className="text-green-600" />
-              <span className="text-green-600">تم النسخ</span>
+              <span className="text-green-600">نُسخت</span>
             </>
           ) : (
             <>

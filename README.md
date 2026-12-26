@@ -227,6 +227,14 @@ The address to give an assistant is `https://wikitermbase.toolforge.org/mcp`, wi
 The site presents it on [/ai](https://wikitermbase.toolforge.org/ai). `make run` serves it at
 `http://localhost:5001/mcp`.
 
+### Programs and AI assistants without MCP
+
+- [/robots.txt](https://wikitermbase.toolforge.org/robots.txt) lets the page fetchers of assistants use the
+  search, and crawlers read the pages but not the search. Without it Toolforge blocks them all.
+- [/llms.txt](https://wikitermbase.toolforge.org/llms.txt) explains how to search.
+- Every page can be read without JavaScript, the results of a search included:
+  `curl 'https://wikitermbase.toolforge.org/?q=machine+learning'`.
+
 ### API on Toolforge (Build Service)
 
 ASGI applications cannot run on Toolforge's legacy `python3.13` uWSGI webservice — they require the **Build Service** backend, which uses Cloud Native Buildpacks to build a container image directly from the public GitHub repo and runs it according to the [Procfile](Procfile). Frontend assets (`backend/frontend/dist/`) are committed to git so the Python buildpack alone is sufficient — no Node.js step in the build pipeline.

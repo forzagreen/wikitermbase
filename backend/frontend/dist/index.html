@@ -1,9 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="ar">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>البستاني: مدونة المصطلح العربي</title>
+    <meta name="description" content="بحث في المعاجم المصطلحية بالعربية والإنجليزية والفرنسية: المقابل العربي للمصطلح، والمعاجم التي أوردته، ورقم الصفحة." />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" href="/icons/favicon-32.png" type="image/png" sizes="32x32" />
@@ -12,7 +13,18 @@
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-title" content="البستاني" />
     <meta name="theme-color" content="#ffffff" />
+    <style>
+      /* The page's text for who does not run JavaScript (backend/plain_html.py).
+         React replaces it; until then it stays out of sight. */
+      .js #plain { display: none; }
+      #plain { max-width: 48rem; margin: 0 auto; padding: 1rem; line-height: 1.8; }
+      #plain h1, #plain h2 { font-size: 1.25rem; font-weight: 700; margin: 1rem 0 0.5rem; }
+      #plain a { color: #2563eb; text-decoration: underline; }
+      #plain li { margin-bottom: 0.5rem; }
+      #plain input { border: 1px solid #6b7280; padding: 0.25rem; }
+    </style>
     <script>
+      document.documentElement.classList.add('js');
       // Apply the saved colour scheme before first paint to avoid a flash.
       // Keep in sync with src/theme.js.
       (function () {
@@ -33,8 +45,8 @@
         } catch (e) {}
       })();
     </script>
-    <script type="module" crossorigin src="/assets/index-z_T1RG-r.js"></script>
-    <link rel="stylesheet" crossorigin href="/assets/index-B3zWjpoG.css">
+    <script type="module" crossorigin src="/assets/index-BsVI6317.js"></script>
+    <link rel="stylesheet" crossorigin href="/assets/index-DAFlHXa4.css">
   </head>
   <body>
     <div id="root"></div>

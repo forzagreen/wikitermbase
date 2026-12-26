@@ -13,7 +13,7 @@ from typing import Literal
 import sentry_sdk
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import create_engine, event, text
@@ -22,11 +22,13 @@ from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
 try:
-    from . import domain_tree, mcp_server, morphology  # gunicorn backend.app:app
+    # gunicorn backend.app:app
+    from . import domain_tree, mcp_server, morphology, plain_html
 except ImportError:
     import domain_tree  # pytest imports `app` with backend/ on sys.path
     import mcp_server
     import morphology
+    import plain_html
 
 # ToolsDB gives a tool 20 connections in all (max_user_connections), and every
 # gunicorn worker has its own pool: 2 pods of 4 workers, 3 pods while a deploy
@@ -52,6 +54,8 @@ ASSETS_DIR = os.path.join(FRONTEND_DIST, "assets")
 ICONS_DIR = os.path.join(FRONTEND_DIST, "icons")
 WEB_MANIFEST = os.path.join(FRONTEND_DIST, "manifest.webmanifest")
 FAVICON = os.path.join(FRONTEND_DIST, "favicon.ico")
+ROBOTS_TXT = os.path.join(FRONTEND_DIST, "robots.txt")
+LLMS_TXT = os.path.join(FRONTEND_DIST, "llms.txt")
 
 logging.basicConfig(
     level=logging.INFO,
@@ -1812,18 +1816,80 @@ def healthz():
         )
 
 
+# The files of the image are dated 1980: without a lifetime of their own, caches
+# take them for files that never change.
+ONE_HOUR = {"Cache-Control": "max-age=3600"}
+
+
 @app.get("/", include_in_schema=False)
 @app.get("/dictionaries", include_in_schema=False)
 @app.get("/tools", include_in_schema=False)
 @app.get("/ai", include_in_schema=False)
 @app.get("/ui/search/raw", include_in_schema=False)
-def index():
-    return FileResponse(INDEX_HTML)
+def index(request: Request):
+    """The React application, with the page as text inside for who does not run
+    JavaScript (plain_html.py)."""
+    path = request.url.path
+    # Read by hand: a parameter that FastAPI refuses would be a 422, not a page.
+    params = request.query_params
+    term = domains = None
+    if path in (plain_html.HOME, plain_html.RAW_SEARCH):
+        term = mcp_server.clean_term(params.get("q", "")[: mcp_server.MAX_TERM_LENGTH])
+        domains = params.getlist("domain")
+    data = None
+    if plain_html.wants_data(request.headers, params):
+        try:
+            data = plain_data(path, term, domains, request)
+        except Exception:
+            # The application still works, or says what is wrong by itself.
+            logger.exception("No data in the page without JavaScript")
+    if data is None:
+        data = plain_html.without_data(path, term or "", domains or [])
+    with open(INDEX_HTML, encoding="utf-8") as shell:
+        html = plain_html.fill(shell.read(), plain_html.page(path, term or "", data))
+    return HTMLResponse(
+        html, headers={"Cache-Control": "no-cache", "Vary": "Sec-Fetch-Mode"}
+    )
+
+
+def plain_data(
+    path: str, term: str | None, domains: list[str] | None, request: Request
+) -> str | None:
+    """The search results or the dictionaries, None for a page that has neither."""
+    if path == plain_html.DICTIONARIES:
+        return plain_html.dictionary_list(list_dicts()["dictionaries"])
+    if not term:
+        return None
+    # How often the page is read this way, and by which programs.
+    logger.info(
+        "plain search term=%r domains=%r agent=%r",
+        term,
+        domains,
+        request.headers.get("user-agent", "")[:200],
+    )
+    names = domain_index().names
+    known = [slug for slug in domains or () if slug in names]
+    found = mcp_server.find_term(
+        search_aggregated, query_match_rank, term, known, plain_html.RESULTS
+    )
+    return plain_html.search_results(term, known, found, names)
 
 
 @app.get("/manifest.webmanifest", include_in_schema=False)
 def web_manifest():
     return FileResponse(WEB_MANIFEST, media_type="application/manifest+json")
+
+
+# Without it the Toolforge front proxy answers /robots.txt with its own, which
+# blocks every crawler that respects it, the page fetcher of Claude included.
+@app.get("/robots.txt", include_in_schema=False)
+def robots_txt():
+    return FileResponse(ROBOTS_TXT, media_type="text/plain", headers=ONE_HOUR)
+
+
+@app.get("/llms.txt", include_in_schema=False)
+def llms_txt():
+    return FileResponse(LLMS_TXT, media_type="text/plain", headers=ONE_HOUR)
 
 
 # Without it the Toolforge front proxy answers /favicon.ico with its own icon.

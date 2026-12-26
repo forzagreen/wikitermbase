@@ -314,7 +314,7 @@ const RawSearch = () => {
                               {copiedId === item.id ? (
                                 <>
                                   <Check size={16} className="text-green-600 dark:text-green-400" />
-                                  <span className="text-green-600 dark:text-green-400">تم النسخ</span>
+                                  <span className="text-green-600 dark:text-green-400">نُسخت</span>
                                 </>
                               ) : (
                                 <>

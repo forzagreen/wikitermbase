@@ -49,7 +49,7 @@ const AssistantGuide = () => {
               }`}
             >
               {copied ? <Check size={16} /> : <Copy size={16} />}
-              <span aria-live="polite">{copied ? 'تم النسخ' : 'نسخ'}</span>
+              <span aria-live="polite">{copied ? 'نُسخت' : 'نسخ'}</span>
             </button>
           </div>
           <p className="mt-3 text-sm text-gray-600 dark:text-gray-400">

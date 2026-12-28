@@ -1,6 +1,6 @@
 // src/components/AssistantGuide.jsx
 //
-// «البستاني في مساعدك الذكي» (/ai): what the MCP server (/mcp,
+// «مدونة البستاني في مساعدك الذكي» (/ai): what the MCP server (/mcp,
 // backend/mcp_server.py) is for, its address, and questions to ask with it.
 // Deliberately no steps for each assistant: their menus change, and they
 // document them.

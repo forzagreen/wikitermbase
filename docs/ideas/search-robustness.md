@@ -2,8 +2,8 @@
 
 Status: **step 1 (English + French query expansion) implemented on
 2026-09-21**, see `expand_query` in `backend/app.py`. **Step 3 (Arabic)
-implemented on 2027-01-01** with an index of stems, which also catches the
-English words that the rules miss: see "Index of stems" below. Step 2 is still
+implemented on 2027-01-01** with an index of forms and stems, which also catches
+the English words that the rules miss: see "Index of forms and stems" below. Step 2 is still
 open. Discussed 2026-09-14, parked, then revised 2026-09-21 after measuring the
 assumptions against production (findings below).
 
@@ -56,7 +56,7 @@ step). They overturned several assumptions of the original plan.
   over 1,700.
 - `"pH"` → 0 rows: tokens < 3 chars are dropped (`innodb_ft_min_token_size`,
   not changeable on ToolsDB). Same for two-letter Arabic words («دم», «خط»).
-  Solved by the index of stems, which pads them (`ph_`).
+  Solved by the index of forms and stems, which pads them (`ph_`).
 
 **Cost.**
 - Expansion widens result sets, and response size is what users wait for
@@ -86,51 +86,81 @@ insufficient (lazy-load per language, raise `--mem`, or `--preload` to share
 pages across workers). Its Arabic lemmatizer is also usable for step 3
 (مكتبات→مكتبة, أنظمة→نظام, شروط→شرط; but كتب and مقرابات unchanged).
 
-## Index of stems (2027-01-01)
+## Index of forms and stems (2027-01-01)
 
-**What it does.** The table `term_stem` holds the stems of every term's four
-fields, with a fulltext index of its own. `search_stems()` looks the stems of the
-query up in it and adds the rows that the words did not find:
+**What it does.** The table `term_stem` holds every term on two levels, each with
+its fulltext index, and the search goes down them in order:
 
-- always for a phrase or a single word in Arabic;
-- for the rest (English, French, several words without quotes) only when nothing
-  was found.
+1. **the words**, as before;
+2. **the forms**, for a phrase or a single word in Arabic: they add the rows that
+   have the same word with or without «ال», with an attached preposition
+   («بالمكتبة», «للنظام»), its hamzas written or not, in the regular plural;
+3. **the stems**, in every language, only when nothing was found: they find
+   *related* words (`overdamped` → overdamping, «دردشات» → «دردشة»).
 
-Arabic stems are those of Lucene's light stemmer, with three changes: an «ال»
-that belongs to the word is stripped too («إلكتروني» loses its hamza in everyday
-writing, and then its «ال» looks like the article), «آلة» is kept apart from
-«إلى», and a word ends where the script changes («الكميةQuantum»). Latin stems are
-Porter's (checked against SQLite's on the 242,726 Latin words of the dump).
+The first version had one level in Arabic, Lucene's light stemmer, used for every
+search. 63 % of what it found for «مكتبة» were not that word but «مكتب» (office,
+desk), 62 % for «كتاب» were «كتابة» (writing). Hence two levels: the same reason
+that keeps Porter's stems away from ordinary English searches.
 
-**Where it is built.** `backend/stem_dump.py` adds the table to the dump on its
-way to MariaDB, on the bastion, so the committed dump does not grow. The same
-module, `backend/stems.py`, stems both sides; CI imports again when it changes.
-The table is swapped in once full. Without it, or with an old one, the search
-finds what it found before.
+**The forms** (`arabic_form()` in `backend/stems.py`):
+- «ال» is stripped again when it belongs to the word: «إلكتروني» loses its hamza in
+  everyday writing, and then its «ال» looks like the article. A test checks on every
+  word of the dump that it has the same form with and without article.
+- «و», «ب», «ل» without an article stay («وأنظمة», «لمكتبة»): nothing tells them from
+  a letter of the word («وزارة», «بيانات»). Those rows are still missed.
+- Whether a plural in «ات» comes from a word in «ة» («مكتبات») or not («محركات»)
+  follows no rule: "always «ة»" is right for 44 % of the occurrences in the dump. The
+  1,316 most frequent that do not are listed in `backend/data/arabic_plurals.txt`,
+  written by `build_arabic_plurals.py` from the dump: the word it has more often wins,
+  but for 26 words decided by hand («تعليمات» are not several «تعليم»).
+- «ون» and «ين» go only from participles («مستخدمون», «باحثين»): elsewhere they belong to
+  the word («تأمين», «هرمون», «ميثيلين», which is not «ميثيل»).
 
-**Ranking.** Words as typed come first: exact match, then the regular plural
-(`arabic_inflection_key`: «مكتبات» → «مكتبة», but not «كتاب» → «كتابة»), then the
-number of dictionaries that have the words as typed, and only then the number of
-dictionaries. Stems do not vote for the suggested translation.
+**The stems** are the form without «و» and endings (the suffixes of Lucene's light
+stemmer) in Arabic, Porter's in Latin script. A test compares those with SQLite's on
+every Latin word of four letters or more in the dump, over 200,000: no difference.
 
-**Measured** on MariaDB 11.8 with the dump of 2027-01-01 (850,253 terms), old and
-new code on the same database:
+**Where it is built.** `backend/stem_dump.py` adds the table to the dump on its way
+to MariaDB, on the bastion, so the committed dump does not grow. The same module,
+`backend/stems.py`, reads both sides; CI imports again when it changes. The table is
+swapped in once full. Without it, without one of its columns or indexes, or with an
+old one, the search finds at least what the words find.
 
-| Query | Rows before | Rows after | Time before | Time after |
+**Ranking.** Exact match first, then the query in another form (`arabic_forms`:
+«مكتبات» → «مكتبة»), then the number of dictionaries that have the words as typed in
+their Arabic, and only then the number of dictionaries. A side effect: for an Arabic
+query, a term that only has the words in its description now comes after those that
+have them in their name. Neither forms nor stems vote for the suggested translation.
+
+**Measured** on a laptop with MariaDB 10.11.20, the version of ToolsDB, and the dump of
+2027-01-01 (850,253 terms), old and new code on the same database. ToolsDB itself
+was not measured. Results are groups, as on the site:
+
+| Query | Before | After | Time before | Time after |
 |---|---|---|---|---|
-| `"المكتبة"` | 105 | 1,079 | 6 ms | 60 ms |
-| `"انظمة"` | 8 | 2,024 | 2 ms | 120 ms |
-| `"تعلم الالة"` | 0 | 122 | 1 ms | 11 ms |
-| `"طاقة شمسية"` | 39 | 319 | 4 ms | 30 ms |
-| `"حاسوب"` | 659 | 2,651 | 30 ms | 142 ms |
-| `"نظام"` | 9,807 | 12,620 | 481 ms | 747 ms |
-| `"pH"` | 0 | 93 | 1 ms | 8 ms |
-| `"system"`, `"university"`, 18 others in Latin script | same | same | same | same |
+| `"المكتبة"` | 93 | 332 | 6 ms | 23 ms |
+| `"انظمة"` | 8 | 1,960 | 2 ms | 116 ms |
+| `"تعلم الالة"` | 0 | 109 | 1 ms | 11 ms |
+| `"طاقة شمسية"` | 33 | 289 | 4 ms | 29 ms |
+| `"حاسوب"` | 565 | 1,930 | 29 ms | 116 ms |
+| `"بيانات"` | 1,453 | 3,757 | 71 ms | 243 ms |
+| `"نظام"` | 9,517 | 11,668 | 469 ms | 745 ms |
+| `"خط"` | 0 | 5,378 | 1 ms | 331 ms |
+| `"pH"` | 0 | 84 | 1 ms | 8 ms |
+| `"system"`, `"university"`, 19 others in Latin script | same | same | same | same |
+
+Over 40 Arabic queries the median one takes 25 ms more. The import takes 50 s instead
+of 19 s; a search waits for it as long as before (19 s), because the index is built
+after `term` is unlocked.
 
 Of 307 real searches that had found nothing (a random sample of December 2026), 23
-find something with the old code on this dump and 71 with the new one. Most of the
-48 are useful («التعلم الالكتروني», `overdamped`, `cladistic`); a few are noise
-(`Brevital` → abbreviation).
+find something with the old code on this dump and 67 with the new one. Most of the
+44 are useful («التعلم الالكتروني», `overdamped`, `cladistic`); a few are noise
+(`Brevital` → abbreviation, `gold ore`).
+
+**Is it used?** In Sentry, `search.match` says which level answered: `words`,
+`words+forms`, `forms`, `stems` or `none`.
 
 **Not adopted:**
 - *Porter stems for every English query.* `university` went from 85 rows to 574
@@ -212,7 +242,7 @@ for a Toolforge build), simplemma (memory, see Findings).
 DB. The `-s` rule covers most plurals; `-x`, `-aux` → `-au`/`-al` are handled.
 `normalise_french` already strips `(m.)`/`(f.)` for exact matching.
 
-**Arabic — done** with the index of stems (above): `ال`, hamzas, `ة/ه`, `ى/ي`
+**Arabic — done** with the index of forms and stems (above): `ال`, hamzas, `ة/ه`, `ى/ي`
 and the regular plurals. Left:
 - Broken plurals (`كتب`→`كتاب`, `شروط`→`شرط`) need a lexicon —
   **`farahidi`** (own tool, pure Python, pip) or simplemma's Arabic data

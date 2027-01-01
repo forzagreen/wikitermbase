@@ -122,7 +122,17 @@ from fastapi.testclient import TestClient
 from test_mcp_server import INDEX, ROWS, call, rpc
 
 app.domain_index = lambda: INDEX
-app.search_terms_mariadb = lambda q, descriptions=True: [dict(r) for r in ROWS]
+
+class Rows(list):
+    mappings = all = lambda self: self
+
+# The words find the rows of "network", the stems those of "networkings".
+def execute(query, params=None):
+    found = query is app.SEARCH_WORDS and "network" in params["query"].split('"')
+    found = found or query is app.SEARCH_STEMS
+    return Rows(dict(r) for r in ROWS if found)
+
+app.execute_with_retry = execute
 
 with TestClient(app.app, base_url="https://wikitermbase.toolforge.org") as http:
     rpc(http, "tools/list")
@@ -132,6 +142,7 @@ with TestClient(app.app, base_url="https://wikitermbase.toolforge.org") as http:
     call(http, "list_domains")
     http.get("/?q=network")
     http.get("/api/v1/search/aggregated", params={"q": '"network"'})
+    http.get("/api/v1/search/aggregated", params={"q": '"networkings"'})
 
 print(json.dumps([[t["transaction"], t["tags"]] for t in sent]))
 """
@@ -163,4 +174,9 @@ def test_what_sentry_receives():
         ("/mcp", "mcp", "testclient", None),
         ("/", "plain", "testclient", '"network"'),
         ("/api/v1/search/aggregated", "none", "testclient", '"network"'),
+        ("/api/v1/search/aggregated", "none", "testclient", '"networkings"'),
+    ]
+    # Which level of the index answered; nothing for the list of domains.
+    assert [tags.get("search.match") for _, tags in sent] == [
+        *("words", None, "words", "words", "stems")
     ]

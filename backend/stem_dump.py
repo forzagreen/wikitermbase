@@ -2,9 +2,10 @@
 
     gunzip -c db/arabterm.sql.gz | python3 backend/stem_dump.py | mariadb ...
 
-The dump goes through unchanged, followed by the SQL of the table: the stems of
-every term (see stems.py), with their fulltext index. They are computed here and
-not committed in the dump, which would grow by half at every refresh.
+The dump goes through unchanged, followed by the SQL of the table: the forms and
+the stems of every term (see stems.py), each with its fulltext index. They are
+computed here and not committed in the dump, which would grow by as much at every
+refresh.
 
 The new table is filled under another name and takes the place of the old one in
 one statement, so that the search never finds it missing or half full.
@@ -18,7 +19,7 @@ import tempfile
 from collections.abc import Iterable, Iterator
 from typing import TextIO
 
-from stems import stem_fields
+from stems import form_fields, stem_fields
 
 ROWS_PER_INSERT = 2000
 
@@ -30,18 +31,21 @@ _ESCAPES = {"n": "\n", "r": "\r", "t": "\t", "0": "\0", "Z": "\x1a"}
 
 _HEADER = """
 --
--- Stems of the terms, added by backend/stem_dump.py
+-- Forms and stems of the terms, added by backend/stem_dump.py
 --
 SET NAMES utf8mb4;
 DROP TABLE IF EXISTS `term_stem_new`, `term_stem_old`;
 CREATE TABLE `term_stem_new` (
   `term_id` int(11) NOT NULL,
+  `forms` text NOT NULL,
   `stems` text NOT NULL,
   PRIMARY KEY (`term_id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_520_ci;
 """
+# InnoDB builds one fulltext index at a time.
 _FOOTER = """
-ALTER TABLE `term_stem_new` ADD FULLTEXT KEY `idx_term_stem_fulltext` (`stems`);
+ALTER TABLE `term_stem_new` ADD FULLTEXT KEY `idx_term_stem_forms` (`forms`);
+ALTER TABLE `term_stem_new` ADD FULLTEXT KEY `idx_term_stem_stems` (`stems`);
 CREATE TABLE IF NOT EXISTS `term_stem` LIKE `term_stem_new`;
 RENAME TABLE `term_stem` TO `term_stem_old`, `term_stem_new` TO `term_stem`;
 DROP TABLE `term_stem_old`;
@@ -78,15 +82,15 @@ def stem_row(line: str) -> str:
     match = _ROW_RE.match(line)
     if not match:
         raise ValueError(f"Unreadable row of `term`: {line[:200]}")
-    stems = stem_fields([sql_value(match[i]) for i in range(2, 6)])
+    fields = [sql_value(match[i]) for i in range(2, 6)]
     # Letters, digits and "_" only: nothing to escape.
-    return f"({match[1]},'{stems}')"
+    return f"({match[1]},'{form_fields(fields)}','{stem_fields(fields)}')"
 
 
 def add_stems(source: Iterable[str], target: TextIO) -> int:
     """Copy the dump to `target` and add `term_stem`; the number of its rows.
 
-    The stems are computed once the whole dump has gone through: it locks `term`
+    They are computed once the whole dump has gone through: it locks `term`
     while it fills it, and the searches wait.
     """
     count = 0

@@ -1,13 +1,18 @@
-"""Stems of Arabic and Latin-script words, for the index of word forms.
+"""Forms and stems of words, for the index of `term_stem`.
 
 InnoDB's fulltext index knows words, not their forms: «المكتبة» does not find
 «مكتبة», «افلام» does not find «أفلام» (the index keeps the hamzas), and
-"overdamped" does not find "overdamping". The table `term_stem` holds the stems
-of every term (written by stem_dump.py when the dump is imported) and the search
-looks the stems of the query up in it (see search_terms_mariadb in app.py).
+"overdamped" does not find "overdamping". The table `term_stem` (written by
+stem_dump.py when the dump is imported) holds every term on two levels, and the
+search looks the query up in them (see search_terms_mariadb in app.py):
 
-The same function has to stem both sides, hence this module. Changing it changes
-the index: CI imports the dump again when this file changes.
+- **forms**, for Arabic: the same word whatever its article, attached
+  preposition, hamzas and regular plural. «بالمكتبات» is «مكتبة», «مكتب» is not.
+- **stems**: what related words share, «مكتب» and «مكتبة» too. They find more and
+  mix more up, hence only when nothing else finds anything.
+
+The same functions have to read both sides, hence this module. Changing it, or
+data/arabic_plurals.txt, changes the index: CI then imports the dump again.
 
 Standard library only: stem_dump.py runs on the Toolforge bastion, outside the
 project's environment.
@@ -16,6 +21,7 @@ project's environment.
 import re
 import unicodedata
 from functools import lru_cache
+from pathlib import Path
 
 # InnoDB drops the words of fewer letters (innodb_ft_min_token_size, not ours to
 # change on ToolsDB). Shorter stems are padded with "_", a letter to InnoDB.
@@ -38,14 +44,61 @@ _WORD_RE = re.compile(rf"[{_ARABIC_LETTERS}]+|[^\W_{_ARABIC_LETTERS}]+")
 # Persian kaf and ya.
 _LETTERS = str.maketrans("أإآٱىةکی", "اااايهكي")
 
-# After Lucene's ArabicStemmer ("light10"): one prefix, then each suffix once, in
-# this order, as long as two letters are left.
-_ARABIC_PREFIXES = ("وال", "بال", "كال", "فال", "ال", "لل")
+# Words that would be another one once folded: «آلي», «علي», «آلية», «آلة».
+_NOT_FOLDED = {
+    "إلى": "الى",
+    "الى": "الى",
+    "إلي": "الى",
+    "على": "على",
+    "إليه": "إليه",
+    "إله": "إله",
+    "الإله": "إله",
+}
+
+# The article, alone or after an attached particle, and how many letters it has to
+# leave. A particle without article («بمكتبة», «ومكتبة») stays: nothing tells it
+# from a letter of the word («بيانات», «وزارة»).
+_CLITICS = (("وال", 3), ("فال", 3), ("بال", 3), ("كال", 3), ("لل", 2), ("ال", 2))
+# Words that only look as if they had one, once their hamza is folded: «آلية»,
+# «آليات», «آلات», «والدين», «والديه», «بالغين».
+_WITHOUT_CLITIC = frozenset(["اليه", "اليات", "الات", "والدين", "والديه", "بالغين"])
+# What is left of «للغة», «للجنة»… without «لل»: their own ل is written once.
+_AFTER_LAM = frozenset(
+    "غه غات غوي غويه غويات جنه جان قطه قطات ون ونه سان حام فافه وحه وحات وائح ائحه"
+    " اعب اعبين حظه حظات هجه هجات وغاريتم".split()
+)
+
+# The plurals in «ات» whose singular has no «ة» («محركات», «محرك»), as opposed to
+# «مكتبات», «مكتبة». No rule tells them apart; see build_arabic_plurals.py.
+_PLURALS_FILE = Path(__file__).parent / "data" / "arabic_plurals.txt"
+_SINGULARS_WITHOUT_TA = frozenset(
+    _PLURALS_FILE.read_text(encoding="utf-8").split() if _PLURALS_FILE.exists() else ()
+)
+_IRREGULAR_PLURALS = {
+    "الات": "اله",
+    "ادوات": "اداه",
+    "قنوات": "قناه",
+    "سنوات": "سنه",
+}
+# Of four letters, of which «نبات», «ثبات» and «فتات» are no plurals.
+_SHORT_PLURALS = frozenset(
+    "قوات لغات سمات صفات جهات فئات مرات ذرات كرات افات طيات مئات حبات لفات هزات ضمات"
+    " صمات هبات صلات".split()
+)
+# Plurals that became a word of their own: «بيانات» is data and «بيان» a statement,
+# and the sciences («رياضيات», «بصريات», «إلكترونيات») are not their adjectives.
+_NOT_SINGULARISED = frozenset(
+    "بيانات رياضيات بصريات لسانيات صوتيات سمعيات كترونيات اخلاقيات".split()
+)
+# The plural (and dual) in «ون» and «ين» of participles: «مستخدمون», «باحثين».
+# Elsewhere the two letters mostly belong to the word: «تأمين», «هرمون», «ميثيلين».
+_PARTICIPLES_RE = re.compile("(م[^ي]..+|.ا.[^ي])[وي]ن")
+# canteen, canton, salmon, harpoon, kaolin, carmine, trowel
+_NOT_PARTICIPLES = frozenset("كانتين كانتون سالمون هاربون كاولين كارمين مسطرين".split())
+
+# What the stem loses after that, each once and in this order, as long as three
+# letters are left. After Lucene's ArabicStemmer ("light10").
 _ARABIC_SUFFIXES = ("ها", "ان", "ات", "ون", "ين", "يه", "ه", "ي")
-# «آلة», «آلات» and «آلي» begin with the letters of the article once their hamza
-# is folded, and nothing would be left of them. «إلى» is the same word as «آلي»,
-# and is not to be found when looking for a machine.
-_ARABIC_EXCEPTIONS = {"اله": "اله", "الات": "اله", "الي": "الي"}
 
 
 def fold_arabic(text: str) -> str:
@@ -53,45 +106,64 @@ def fold_arabic(text: str) -> str:
     return text.translate(_LETTERS)
 
 
-def stem_arabic(word: str) -> str:
-    """Light stem of an Arabic word without diacritics: no clitics, no ending."""
-    word = fold_arabic(word)
-    if word in _ARABIC_EXCEPTIONS:
-        return _ARABIC_EXCEPTIONS[word]
-    for prefix in _ARABIC_PREFIXES:
-        if word.startswith(prefix) and len(word) >= len(prefix) + 2:
-            word = word[len(prefix) :]
+def without_clitics(word: str) -> str:
+    """A folded word without its article and the particle before it.
+
+    Repeated until nothing is left to strip: an «ال» that belongs to the word goes
+    too, since «إلكتروني» without its hamza loses it as if it were the article, and
+    «الإلكتروني» has to follow.
+    """
+    while word not in _WITHOUT_CLITIC:
+        for clitic, letters_left in _CLITICS:
+            if word.startswith(clitic) and len(word) >= len(clitic) + letters_left:
+                word = word[len(clitic) :]
+                if clitic == "لل" and word in _AFTER_LAM:
+                    word = "ل" + word
+                break
+        else:
             break
-    else:
-        if word.startswith("و") and len(word) >= 4:
-            word = word[1:]
-    if word in _ARABIC_EXCEPTIONS:
-        return _ARABIC_EXCEPTIONS[word]
-    # An «ال» that belongs to the word goes too: without its hamza «إلكتروني»
-    # loses it as if it were the article, and «الإلكتروني» has to follow.
-    if word.startswith("ال") and len(word) >= 5:
-        word = word[2:]
-    for suffix in _ARABIC_SUFFIXES:
-        if word.endswith(suffix) and len(word) >= len(suffix) + 2:
-            word = word[: -len(suffix)]
     return word
 
 
-def arabic_inflection_key(text: str) -> str:
-    """What is left of Arabic words without «ال» and the regular plural and dual:
-    the same for «مكتبة», «المكتبات» and «مكتبه», not for «كتاب» and «كتابة»,
-    which share a stem but are two terms."""
-    words = []
-    for word in _WORD_RE.findall(fold_arabic(_MARKS_RE.sub("", text))):
-        if word.startswith("ال") and len(word) >= 4 and word != "الات":
-            word = word[2:]
-        word = _ARABIC_EXCEPTIONS.get(word, word)
-        if word.endswith("ات") and len(word) >= 5:
-            word = word[:-2] + "ه"
-        elif word.endswith(("ون", "ين", "ان")) and len(word) >= 5:
-            word = word[:-2]
-        words.append(word)
-    return " ".join(words)
+def arabic_form(word: str) -> str:
+    """What the forms of an Arabic word without diacritics have in common: the
+    word without article and attached preposition, in the singular. Not always a
+    word that exists («الكترونية» gives «كترونيه»), but the same for all of them."""
+    if word in _NOT_FOLDED:
+        return _NOT_FOLDED[word]
+    word = without_clitics(fold_arabic(word))
+    if _PARTICIPLES_RE.fullmatch(word) and word not in _NOT_PARTICIPLES:
+        return word[:-2]
+    while word.endswith("ات") and word not in _NOT_SINGULARISED:
+        if word in _IRREGULAR_PLURALS:
+            return _IRREGULAR_PLURALS[word]
+        if len(word) < 5 and word not in _SHORT_PLURALS:
+            break
+        word = word[:-2]
+        # Once more for «إثباتات», of «إثبات», which looks like a plural itself.
+        if word not in _SINGULARS_WITHOUT_TA and not word.endswith("ات"):
+            return word + "ه"
+    return word
+
+
+def arabic_forms(text: str) -> str:
+    """The forms of the words of `text`: the same for «مكتبة رقمية» and «المكتبات
+    الرقمية», not for «كتاب» and «كتابة», which share a stem but are two terms."""
+    return " ".join(
+        arabic_form(word) for word in _WORD_RE.findall(_MARKS_RE.sub("", text))
+    )
+
+
+def stem_arabic(word: str) -> str:
+    """Light stem of an Arabic word without diacritics: its form, without «و» and
+    without ending."""
+    word = arabic_form(word)
+    if word.startswith("و") and len(word) >= 4:
+        word = word[1:]
+    for suffix in _ARABIC_SUFFIXES:
+        if word.endswith(suffix) and len(word) >= len(suffix) + 3:
+            word = word[: -len(suffix)]
+    return word
 
 
 # --- Porter's stemmer (M. F. Porter, 1980, "An algorithm for suffix stripping") ---
@@ -235,6 +307,16 @@ def _without_accents(word: str) -> str:
 
 
 @lru_cache(maxsize=300_000)
+def _form_word(word: str) -> str:
+    """A word in Latin script only loses its capitals and accents."""
+    if _ARABIC_RE.search(word):
+        form = arabic_form(word)
+    else:
+        form = _without_accents(word.lower())
+    return form.ljust(MIN_TOKEN_SIZE, "_")
+
+
+@lru_cache(maxsize=300_000)
 def _stem_word(word: str) -> str:
     if _ARABIC_RE.search(word):
         stem = stem_arabic(word)
@@ -243,33 +325,51 @@ def _stem_word(word: str) -> str:
     return stem.ljust(MIN_TOKEN_SIZE, "_")
 
 
-def stem_words(text: str) -> list[str]:
-    """The stems of the words of `text`, in order, none shorter than
-    MIN_TOKEN_SIZE."""
+def _words(text: str) -> list[str]:
     text = _MARKS_RE.sub("", unicodedata.normalize("NFC", text))
-    return [_stem_word(word) for word in _WORD_RE.findall(_ELISION_RE.sub(" ", text))]
+    return _WORD_RE.findall(_ELISION_RE.sub(" ", text))
+
+
+def form_words(text: str) -> list[str]:
+    """The forms of the words of `text`, in order, none shorter than
+    MIN_TOKEN_SIZE."""
+    return [_form_word(word) for word in _words(text)]
+
+
+def stem_words(text: str) -> list[str]:
+    """The stems of the words of `text`, likewise."""
+    return [_stem_word(word) for word in _words(text)]
 
 
 # Words that say nothing alone, each in thousands of terms.
-_FUNCTION_STEMS = frozenset(
-    _stem_word(_MARKS_RE.sub("", word))
+_FUNCTION_WORDS = frozenset(
+    as_indexed(_MARKS_RE.sub("", word))
+    for as_indexed in (_form_word, _stem_word)
     for word in (
-        "في من أو على إلى عن ما مع أن لا كل أي هذا هذه هو هي به له ذو التي الذي"
-        " de du la le un en et of or to in on"
+        "في من أو على إلى إليه عن ما مع أن لا كل أي هذا هذه هو هي به له ذو التي الذي"
+        " de du la le un en et of or to in on an as at be by is it"
     ).split()
 )
 
 
-def says_something(stems: list[str]) -> bool:
+def says_something(words: list[str]) -> bool:
     """False for a query made of function words, single letters and digits, which
-    would find a good part of the terms."""
+    would find a good part of the terms. Takes forms or stems."""
     return any(
-        stem not in _FUNCTION_STEMS and len(stem.rstrip("_")) > 1 for stem in stems
+        word not in _FUNCTION_WORDS and len(word.rstrip("_")) > 1 for word in words
     )
+
+
+def _join_fields(fields: list[list[str]]) -> str:
+    return f" {FIELD_BREAK} ".join(" ".join(words) for words in fields)
+
+
+def form_fields(fields: list[str]) -> str:
+    """The `forms` of a term in `term_stem`: those of its fields with Arabic, the
+    only queries that are looked up there."""
+    return _join_fields([form_words(f) for f in fields if f and _ARABIC_RE.search(f)])
 
 
 def stem_fields(fields: list[str]) -> str:
-    """What `term_stem` holds for a term: the stems of its fields."""
-    return f" {FIELD_BREAK} ".join(
-        " ".join(stem_words(field)) for field in fields if field
-    )
+    """The `stems` of a term in `term_stem`: those of all its fields."""
+    return _join_fields([stem_words(field) for field in fields if field])

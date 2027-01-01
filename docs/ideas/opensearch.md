@@ -1,7 +1,7 @@
 # OpenSearch instead of MariaDB for the search?
 
 Status: **evaluated on 2027-01-01, not adopted.** The one real gain, matching the
-forms of a word, was built in MariaDB instead (see "Index of stems" in
+forms of a word, was built in MariaDB instead (see "Index of forms and stems" in
 [search-robustness.md](search-robustness.md)).
 
 The question: Toolforge offers a shared search cluster, and we have access to it. Is it

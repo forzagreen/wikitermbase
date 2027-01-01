@@ -48,8 +48,10 @@ step). They overturned several assumptions of the original plan.
   `"ordinateur"` (179). None of these need code.
 - Arabic, verified *not* folded: `ال` (`"مكتبة"` 118 vs `"المكتبة"` 41 — the
   latter only matches rows containing the prefixed form), `ة/ه` (`"مكتبه"` 1
-  unrelated row), `ى/ي` (`"مستشفى"` 145 vs `"مستشفي"` 0). Diacritics and
-  hamza-on-alif are folded by the collation as expected.
+  unrelated row), `ى/ي` (`"مستشفى"` 145 vs `"مستشفي"` 0). Diacritics are
+  folded by the collation. **Hamzas are not**, contrary to what this page said
+  until 2027-01-01: `"انظمة"` 8 rows vs `"أنظمة"` 1,237, `"افلام"` 0 vs `"أفلام"`
+  over 1,700.
 - `"pH"` → 0 rows: tokens < 3 chars are dropped (`innodb_ft_min_token_size`,
   not changeable on ToolsDB). Still open; the autocomplete B-tree below is the
   planned answer.
@@ -88,7 +90,8 @@ pages across workers). Its Arabic lemmatizer is also usable for step 3
   `NATURAL LANGUAGE MODE`. No stemming, tokens < 3 chars are dropped, default
   (English) stopwords. Quoted phrases are honoured and several of them OR.
 - Collation `utf8mb4_unicode_520_ci`: case-, accent- and ligature-insensitive
-  (verified above). Remaining Arabic gaps at this layer: `ال`, `ة`≠`ه`, `ى`≠`ي`.
+  (verified above). Remaining Arabic gaps at this layer: `ال`, `ة`≠`ه`, `ى`≠`ي`,
+  `أ`≠`ا`.
 - `Procfile` runs 4 gunicorn workers → anything held in Python memory is ×4.
   Prefer DB-side indexes over in-process tries or lexicons.
 

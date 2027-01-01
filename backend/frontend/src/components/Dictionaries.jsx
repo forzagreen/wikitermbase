@@ -30,7 +30,7 @@ const VIEWS = [
 const SORTS = [
   { id: 'added', label: 'الأحدث إضافة' },
   { id: 'newest', label: 'الأحدث نشرًا' },
-  { id: 'oldest', label: 'الأقدم نشرًا' },
+  { id: 'oldest', label: 'حسب تاريخ النشر' },
 ];
 const sortOf = (params) => SORTS.find(({ id }) => id === params.get('sort'))?.id ?? 'added';
 const sortDictionaries = (dictionaries, sort) => {

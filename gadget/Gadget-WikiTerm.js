@@ -99,8 +99,10 @@
 		return '{{استشهاد بويكي بيانات|' + wikidataId + '}}';
 	}
 
-	// The citable entries of a result group: one per dictionary and page, in
-	// the order they are listed (a dictionary can list a term twice on a page).
+	// The citable entries of a result group: one per dictionary and page (a
+	// dictionary can list a term twice on a page), the oldest dictionary first,
+	// undated ones last. `selected`: ticked at first, the most reliable (the
+	// order they are listed in), not the oldest.
 	function groupCitations( terms ) {
 		const seen = new Set();
 		const citations = [];
@@ -108,10 +110,15 @@
 			const template = createCitationTemplate( term );
 			if ( term.dictionary_wikidata_id && !seen.has( template ) ) {
 				seen.add( template );
-				citations.push( { term: term, template: template } );
+				citations.push( {
+					term: term,
+					template: template,
+					selected: citations.length < MAX_GROUPED_CITATIONS
+				} );
 			}
 		} );
-		return citations;
+		const year = ( citation ) => citation.term.dictionary_publication_year || 9999;
+		return citations.sort( ( a, b ) => year( a ) - year( b ) );
 	}
 
 	// One {{ترقيم استشهادات}} reference numbering the given citations, in the
@@ -727,11 +734,11 @@
 		// some out; all are ticked at first, up to the template's limit.
 		WikiTermDialog.prototype.showGroupedCitationPopup = function ( $target, citations ) {
 			const checklist = new OO.ui.CheckboxMultiselectWidget( {
-				items: citations.map( ( citation, i ) => new OO.ui.CheckboxMultioptionWidget( {
+				items: citations.map( ( citation ) => new OO.ui.CheckboxMultioptionWidget( {
 					data: citation.template,
 					label: ( citation.term.dictionary_name_arabic || 'قاموس' ) +
 						( citation.term.page ? '، ص. ' + citation.term.page : '' ),
-					selected: i < MAX_GROUPED_CITATIONS
+					selected: citation.selected
 				} ) ),
 				classes: [ 'wikiterm-citation-checklist' ]
 			} );

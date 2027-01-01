@@ -22,8 +22,11 @@ export const citationTemplate = (occurrence) => {
     : `{{استشهاد بويكي بيانات|${occurrence.dictionary_wikidata_id}}}`;
 };
 
-// The citable entries of a result group: one per dictionary and page, in the
-// order they are listed (a dictionary can list a term twice on a page).
+// The citable entries of a result group: one per dictionary and page (a
+// dictionary can list a term twice on a page), the oldest dictionary first and
+// those without a date last. `selected` marks the ones a grouped citation takes
+// at first: the first entries as listed, the most reliable dictionaries, and
+// not the oldest. Only the order of what is cited is by date.
 export const groupCitations = (occurrences) => {
   const seen = new Set();
   const citations = [];
@@ -31,10 +34,11 @@ export const groupCitations = (occurrences) => {
     const template = citationTemplate(occurrence);
     if (occurrence.dictionary_wikidata_id && !seen.has(template)) {
       seen.add(template);
-      citations.push({ occurrence, template });
+      citations.push({ occurrence, template, selected: citations.length < MAX_GROUPED_CITATIONS });
     }
   });
-  return citations;
+  const year = ({ occurrence }) => occurrence.dictionary_publication_year ?? 9999;
+  return citations.sort((a, b) => year(a) - year(b));
 };
 
 // One {{ترقيم استشهادات}} reference numbering the given citations, in the

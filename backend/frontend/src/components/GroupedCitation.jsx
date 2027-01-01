@@ -8,9 +8,9 @@ import { Quote, Copy, Check } from 'lucide-react';
 import { MAX_GROUPED_CITATIONS, groupedCitationTemplate } from '../citations';
 
 // Mounted on opening, so every opening starts from a fresh checklist: all
-// ticked, up to the template's limit.
+// ticked, up to the template's limit (see groupCitations).
 const GroupedCitationPopup = ({ citations }) => {
-  const [selected, setSelected] = useState(() => citations.map((_, i) => i < MAX_GROUPED_CITATIONS));
+  const [selected, setSelected] = useState(() => citations.map((c) => c.selected));
   const [copied, setCopied] = useState(false);
   const full = selected.filter(Boolean).length >= MAX_GROUPED_CITATIONS;
   const text = groupedCitationTemplate(citations.filter((_, i) => selected[i]).map((c) => c.template));

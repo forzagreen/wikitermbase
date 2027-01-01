@@ -33,7 +33,8 @@ jobs:
         predicate-quantifier: 'every'
         filters: |
           data:
-            - 'db/arabterm.sql.gz'
+            # The stems are computed at the import: new rules, new import.
+            - '{db/arabterm.sql.gz,backend/stems.py,backend/stem_dump.py}'
           code:
             - '!db/arabterm.sql.gz'
             - '!**/*.md'
@@ -186,7 +187,7 @@ jobs:
 
           echo "[DB] Importing db/arabterm.sql.gz"
           gzip -t db/arabterm.sql.gz
-          gunzip -c db/arabterm.sql.gz | mariadb --defaults-file="$HOME/replica.my.cnf" -h tools.db.svc.wikimedia.cloud s55953__arabterm
+          gunzip -c db/arabterm.sql.gz | python3 backend/stem_dump.py | mariadb --defaults-file="$HOME/replica.my.cnf" -h tools.db.svc.wikimedia.cloud s55953__arabterm
 
           echo "[DB] Import complete"
           EOF

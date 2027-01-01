@@ -1,9 +1,11 @@
 # Search robustness — ideas backlog
 
 Status: **step 1 (English + French query expansion) implemented on
-2026-09-21**, see `expand_query` in `backend/app.py`. Steps 2 and 3 below
-are still open. Discussed 2026-09-14, parked, then revised 2026-09-21 after
-measuring the assumptions against production (findings below).
+2026-09-21**, see `expand_query` in `backend/app.py`. **Step 3 (Arabic)
+implemented on 2027-01-01** with an index of stems, which also catches the
+English words that the rules miss: see "Index of stems" below. Step 2 is still
+open. Discussed 2026-09-14, parked, then revised 2026-09-21 after measuring the
+assumptions against production (findings below).
 
 Context: ~90% of queries are English terms looking for an Arabic translation.
 So the priority is English-side robustness; French comes almost for free;
@@ -48,11 +50,13 @@ step). They overturned several assumptions of the original plan.
   `"ordinateur"` (179). None of these need code.
 - Arabic, verified *not* folded: `ال` (`"مكتبة"` 118 vs `"المكتبة"` 41 — the
   latter only matches rows containing the prefixed form), `ة/ه` (`"مكتبه"` 1
-  unrelated row), `ى/ي` (`"مستشفى"` 145 vs `"مستشفي"` 0). Diacritics and
-  hamza-on-alif are folded by the collation as expected.
+  unrelated row), `ى/ي` (`"مستشفى"` 145 vs `"مستشفي"` 0). Diacritics are
+  folded by the collation. **Hamzas are not**, contrary to what this page said
+  until 2027-01-01: `"انظمة"` 8 rows vs `"أنظمة"` 1,237, `"افلام"` 0 vs `"أفلام"`
+  over 1,700.
 - `"pH"` → 0 rows: tokens < 3 chars are dropped (`innodb_ft_min_token_size`,
-  not changeable on ToolsDB). Still open; the autocomplete B-tree below is the
-  planned answer.
+  not changeable on ToolsDB). Same for two-letter Arabic words («دم», «خط»).
+  Solved by the index of stems, which pads them (`ph_`).
 
 **Cost.**
 - Expansion widens result sets, and response size is what users wait for
@@ -81,6 +85,64 @@ no data files. simplemma stays the upgrade path if the rules prove
 insufficient (lazy-load per language, raise `--mem`, or `--preload` to share
 pages across workers). Its Arabic lemmatizer is also usable for step 3
 (مكتبات→مكتبة, أنظمة→نظام, شروط→شرط; but كتب and مقرابات unchanged).
+
+## Index of stems (2027-01-01)
+
+**What it does.** The table `term_stem` holds the stems of every term's four
+fields, with a fulltext index of its own. `search_stems()` looks the stems of the
+query up in it and adds the rows that the words did not find:
+
+- always for a phrase or a single word in Arabic;
+- for the rest (English, French, several words without quotes) only when nothing
+  was found.
+
+Arabic stems are those of Lucene's light stemmer, with three changes: an «ال»
+that belongs to the word is stripped too («إلكتروني» loses its hamza in everyday
+writing, and then its «ال» looks like the article), «آلة» is kept apart from
+«إلى», and a word ends where the script changes («الكميةQuantum»). Latin stems are
+Porter's (checked against SQLite's on the 242,726 Latin words of the dump).
+
+**Where it is built.** `backend/stem_dump.py` adds the table to the dump on its
+way to MariaDB, on the bastion, so the committed dump does not grow. The same
+module, `backend/stems.py`, stems both sides; CI imports again when it changes.
+The table is swapped in once full. Without it, or with an old one, the search
+finds what it found before.
+
+**Ranking.** Words as typed come first: exact match, then the regular plural
+(`arabic_inflection_key`: «مكتبات» → «مكتبة», but not «كتاب» → «كتابة»), then the
+number of dictionaries that have the words as typed, and only then the number of
+dictionaries. Stems do not vote for the suggested translation.
+
+**Measured** on MariaDB 11.8 with the dump of 2027-01-01 (850,253 terms), old and
+new code on the same database:
+
+| Query | Rows before | Rows after | Time before | Time after |
+|---|---|---|---|---|
+| `"المكتبة"` | 105 | 1,079 | 6 ms | 60 ms |
+| `"انظمة"` | 8 | 2,024 | 2 ms | 120 ms |
+| `"تعلم الالة"` | 0 | 122 | 1 ms | 11 ms |
+| `"طاقة شمسية"` | 39 | 319 | 4 ms | 30 ms |
+| `"حاسوب"` | 659 | 2,651 | 30 ms | 142 ms |
+| `"نظام"` | 9,807 | 12,620 | 481 ms | 747 ms |
+| `"pH"` | 0 | 93 | 1 ms | 8 ms |
+| `"system"`, `"university"`, 18 others in Latin script | same | same | same | same |
+
+Of 307 real searches that had found nothing (a random sample of December 2026), 23
+find something with the old code on this dump and 71 with the new one. Most of the
+48 are useful («التعلم الالكتروني», `overdamped`, `cladistic`); a few are noise
+(`Brevital` → abbreviation).
+
+**Not adopted:**
+- *Porter stems for every English query.* `university` went from 85 rows to 574
+  ("universe", "universal"), `organization` from 571 to 1,681.
+- *Expanding the Arabic query* (prefixes × endings, as phrases) instead of an
+  index. No hamzas, and the product of the forms is capped too early for two words:
+  «هوية لغوية» found 1,631 unrelated rows.
+- *Fuzzy matching.* On this data it turns Clotiazepam into Clonazepam and valerenic
+  acid into valeric acid. Only as a "did you mean", never as a result.
+- *OpenSearch on Toolforge.* Same stemmers, but a second store to keep in step, no
+  write isolation between tools, and the grouping needs every matching row: see
+  [opensearch.md](opensearch.md).
 
 ## What the DB already gives us
 
@@ -150,14 +212,9 @@ for a Toolforge build), simplemma (memory, see Findings).
 DB. The `-s` rule covers most plurals; `-x`, `-aux` → `-au`/`-al` are handled.
 `normalise_french` already strips `(m.)`/`(f.)` for exact matching.
 
-**Arabic — medium, separate branch** (fires only on Arabic-script tokens;
-the expansion currently passes them through). Verified gaps, in order of value:
-- `ال` prefix: fulltext tokens include it, so `مكتبة` misses `المكتبة` and
-  vice versa. Add the other form as a variant phrase. (`normalise_arabic`
-  strips it only for the Python exact-match step, not for the DB query.)
-- `ة/ه` and `ى/ي` final-letter variants: two rules, same variant mechanism.
-- Plurals/inflection (`مكتبات`→`مكتبة`, broken plurals `كتب`→`كتاب`): a `ات`
-  → `ة` rule gets the sound feminine plural; broken plurals need a lexicon —
+**Arabic — done** with the index of stems (above): `ال`, hamzas, `ة/ه`, `ى/ي`
+and the regular plurals. Left:
+- Broken plurals (`كتب`→`كتاب`, `شروط`→`شرط`) need a lexicon —
   **`farahidi`** (own tool, pure Python, pip) or simplemma's Arabic data
   (+29 MB RSS per worker, measured). Measure before adopting either; lazy-load
   on the first Arabic query and consider 2 workers × threads.
@@ -166,8 +223,7 @@ the expansion currently passes them through). Verified gaps, in order of value:
 ## Suggested order
 
 1. ~~English + French: rules + the `query_match_rank` fix.~~ Done 2026-09-21.
-2. Autocomplete (needs the index change coordinated with arabterm); also the
-   answer to `pH`/`AI`.
-3. Arabic branch: `ال` + final-letter variants first (no lexicon needed), then
-   plurals.
+2. Autocomplete (needs the index change coordinated with arabterm).
+3. ~~Arabic branch: `ال` + final-letter variants, then plurals.~~ Done 2027-01-01,
+   but for the broken plurals.
 4. Did-you-mean, only if zero-result queries remain common after 1–3.

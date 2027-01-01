@@ -17,19 +17,21 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import create_engine, event, text
-from sqlalchemy.exc import OperationalError, SQLAlchemyError
+from sqlalchemy.exc import OperationalError, ProgrammingError, SQLAlchemyError
 from sqlalchemy.orm import scoped_session, sessionmaker
 from sqlalchemy.pool import QueuePool
 
 try:
     # gunicorn backend.app:app
     from . import domain_tree, mcp_server, morphology, plain_html, tracing
+    from .stems import arabic_inflection_key, fold_arabic, says_something, stem_words
 except ImportError:
     import domain_tree  # pytest imports `app` with backend/ on sys.path
     import mcp_server
     import morphology
     import plain_html
     import tracing
+    from stems import arabic_inflection_key, fold_arabic, says_something, stem_words
 
 # ToolsDB gives a tool 20 connections in all (max_user_connections), and every
 # gunicorn worker has its own pool: 2 pods of 4 workers, 3 pods while a deploy
@@ -249,15 +251,11 @@ SCAN_PAGE_URL = re.compile(
 )
 
 
-def search_terms_mariadb(
-    query_text: str, include_descriptions: bool = True
-) -> list[dict]:
-    """Search for terms in the MariaDB database."""
-    # `t.id` is a deterministic tiebreak: InnoDB relevance is close to a raw
-    # term frequency, so most rows of a broad query tie on it (80% for "نظام").
-    # Without it, two runs could order groups differently and the paginated
-    # windows of /api/v1/search/aggregated would overlap or skip.
-    search_query = text("""
+# `t.id` is a deterministic tiebreak: InnoDB relevance is close to a raw term
+# frequency, so most rows of a broad query tie on it (80% for "نظام"). Without
+# it, two runs could order groups differently and the paginated windows of
+# /api/v1/search/aggregated would overlap or skip.
+SEARCH_SQL = """
         SELECT
             t.*,
             d.name_arabic as dictionary_name_arabic,
@@ -267,17 +265,64 @@ def search_terms_mariadb(
             d.tier as dictionary_tier,
             d.archive_org_url as dictionary_archive_org_url,
             d.page_offset as dictionary_page_offset,
-            MATCH(t.arabic, t.english, t.french, t.description)
+            MATCH({columns})
             AGAINST(:query IN NATURAL LANGUAGE MODE) as relevance
-        FROM term t
+        FROM {tables}
         JOIN dictionary d ON t.dictionary_id = d.id
-        WHERE MATCH(t.arabic, t.english, t.french, t.description)
+        WHERE MATCH({columns})
         AGAINST(:query IN NATURAL LANGUAGE MODE)
+        {condition}
         ORDER BY relevance DESC, t.id
-    """)
+    """
+WORD_COLUMNS = "t.arabic, t.english, t.french, t.description"
+SEARCH_WORDS = text(
+    SEARCH_SQL.format(columns=WORD_COLUMNS, tables="term t", condition="")
+)
+# The same search on the stems of the terms (see stems.py), without the rows that
+# SEARCH_WORDS gives: most of them, and they take longer to send than to find.
+SEARCH_STEMS = text(
+    SEARCH_SQL.format(
+        columns="s.stems",
+        tables="term_stem s JOIN term t ON t.id = s.term_id",
+        condition=f"""AND NOT MATCH({WORD_COLUMNS})
+        AGAINST(:words IN NATURAL LANGUAGE MODE)""",
+    )
+)
 
-    result = execute_with_retry(search_query, {"query": fulltext_query(query_text)})
-    results = result.mappings().all()
+
+def search_stems(query_text: str) -> list:
+    """The rows that have the stems of the query but not its words; none when the
+    index of stems is not there (a dump imported without stem_dump.py)."""
+    params = {"query": stems_query(query_text), "words": fulltext_query(query_text)}
+    if not params["query"]:
+        return []
+    try:
+        return execute_with_retry(SEARCH_STEMS, params).mappings().all()
+    except ProgrammingError as e:
+        logger.warning("Search without the stems: %s", e.orig)
+        return []
+
+
+def search_terms_mariadb(
+    query_text: str, include_descriptions: bool = True
+) -> list[dict]:
+    """Search for terms in the MariaDB database: the words of the query, then
+    their other forms.
+
+    Arabic always needs the forms: a word is written with «ال» or without, with
+    its hamza or without. In English and French the plurals and spellings of
+    expand_query() do, and stems bring noise ("universe" for "university"): they
+    are the last resort of a query that finds nothing. So are they for several
+    words without quotes, which already find every term that has one of them.
+
+    The index of stems could answer alone. The words are still asked for first,
+    so that an index that is missing or older than the terms hides none of them.
+    """
+    result = execute_with_retry(SEARCH_WORDS, {"query": fulltext_query(query_text)})
+    results = list(result.mappings().all())
+    is_phrase = _is_quoted(query_text) or len(query_text.split()) == 1
+    if not results or (is_phrase and ARABIC_RE.search(query_text)):
+        results += search_stems(query_text)
 
     # Remove excluded fields
     excluded_fields = {"created_at", "updated_at"}
@@ -872,6 +917,32 @@ def fulltext_query(query: str) -> str:
     )
 
 
+# InnoDB refuses phrases of more words (MAX_QUERY_LENGTH bounds those of
+# fulltext_query, but a stemmed query can have a word per letter).
+MAX_PHRASE_WORDS = 128
+
+
+def stems_query(query: str) -> str:
+    """What is sent to MATCH ... AGAINST on the stems for `query`: the stems of
+    the query and of its variants, as phrases or as a bag of words like
+    fulltext_query(). Empty when there is nothing to look up."""
+    variants = expand_query(query)
+    if '"' in variants[0]:
+        return ""  # Its own phrase operators.
+    stemmed = [stem_words(variant) for variant in variants]
+    if _is_quoted(query) or len(stemmed[0]) == 1:
+        phrases = [
+            " ".join(words)
+            for words in stemmed
+            if says_something(words) and len(words) <= MAX_PHRASE_WORDS
+        ]
+        return " ".join(f'"{phrase}"' for phrase in dict.fromkeys(phrases))
+    # The padded stems («في», "of") say nothing outside of a phrase, and each is
+    # in tens of thousands of terms.
+    words = [word for words in stemmed for word in words if not word.endswith("_")]
+    return " ".join(dict.fromkeys(words))
+
+
 # How closely a term's translation matches the query (see query_match_rank).
 MATCH_AS_TYPED = 2
 MATCH_VARIANT = 1
@@ -881,7 +952,8 @@ NO_MATCH = 0
 def query_match_rank(term: dict, query: str) -> int:
     """MATCH_AS_TYPED when one of the term's translations is exactly the
     query, MATCH_VARIANT when it is exactly one of the query's variants (see
-    expand_query: "boundary conditions" -> "boundary condition"), else
+    expand_query: "boundary conditions" -> "boundary condition") or the query in
+    another number (see arabic_inflection_key: «مكتبات» -> «مكتبة»), else
     NO_MATCH.
 
     Compares against every part of a multi-translation field (see
@@ -894,15 +966,39 @@ def query_match_rank(term: dict, query: str) -> int:
     if not query_typed:
         return NO_MATCH
 
-    arabic = term.get("arabic")
-    if arabic:
-        query_ar = normalise_arabic(query_typed)
-        if query_ar and any(
-            variant == query_ar for variant, _raw_part in arabic_memberships(term)
-        ):
-            return MATCH_AS_TYPED
+    rank = NO_MATCH
+    if term.get("arabic"):
+        query_ar, inflection_key = _arabic_query_keys(query_typed)
+        for variant, _raw_part in arabic_memberships(term):
+            if query_ar and fold_arabic(variant) == query_ar:
+                return MATCH_AS_TYPED
+            if inflection_key and arabic_inflection_key(variant) == inflection_key:
+                rank = MATCH_VARIANT
 
-    return _translation_match_rank(term, variants)
+    return max(rank, _translation_match_rank(term, variants))
+
+
+@lru_cache(maxsize=1024)
+def _arabic_query_keys(query_typed: str) -> tuple[str, str]:
+    """The query as it is compared with Arabic terms: as typed, and without its
+    number (empty for a query without Arabic)."""
+    query_ar = normalise_arabic(query_typed)
+    if not ARABIC_RE.search(query_ar):
+        return query_ar, ""
+    return fold_arabic(query_ar), arabic_inflection_key(query_ar)
+
+
+def has_arabic_query(term: dict, query: str) -> bool:
+    """True when the Arabic of the term has the words of an Arabic query as they
+    were typed, whatever their hamzas and «ال», and not only their stems."""
+    query_typed = expand_query(query)[0]
+    if not term.get("arabic") or not ARABIC_RE.search(query_typed):
+        return False
+    words = f" {_arabic_query_keys(query_typed)[0]} "
+    return any(
+        words in f" {fold_arabic(variant)} "
+        for variant, _raw_part in arabic_memberships(term)
+    )
 
 
 def query_matches_term(term: dict, query: str) -> bool:
@@ -1075,6 +1171,8 @@ def aggregate_terms(results: list[dict], query: str = "") -> list[dict]:
     # Keyed by object identity rather than mutating `term`, so this internal
     # rank never leaks into the API response.
     match_rank_by_id = {id(term): query_match_rank(term, query) for term in results}
+    # The rows of an Arabic query that do not only have its stems.
+    typed_ids = {id(term) for term in results if has_arabic_query(term, query)}
 
     # Normalise arabic terms. A single field may pack several synonymous
     # spellings/terms (see split_translations); each part independently
@@ -1161,10 +1259,14 @@ def aggregate_terms(results: list[dict], query: str = "") -> list[dict]:
     # Sort by: the suggested translation, then exact match (a group where some
     # occurrence's translation exactly equals the query as typed, then one of
     # its variants), then number of unique dictionaries, then total relevance.
+    # For an Arabic query, the dictionaries that have its words as typed count
+    # first: a group found through its stems alone («مكتب» for «مكتبة») comes
+    # after them, however many dictionaries it has.
     groups.sort(
         key=lambda x: (
             x.get("suggested", False),
             max(match_rank_by_id[id(term)] for term in x["occurences"]),
+            len({t["dictionary_id"] for t in x["occurences"] if id(t) in typed_ids}),
             len(x["dictionary_ids"]),
             x["total_relevance"],
         ),
@@ -1499,7 +1601,7 @@ def search(
     q: str = Query(
         ...,
         max_length=MAX_QUERY_LENGTH,
-        description="Free-text query, at most 256 characters. Matched against Arabic, English, French and description fields using MariaDB `MATCH ... AGAINST` in natural-language mode. Wrap it in double quotes for a phrase search. Latin-script queries are also searched as their singular (`telescopes` → `telescope`), hyphen-free (`e-mail` → `email`) and British/American (`colour centre` → `color center`) variants; a quoted query stays a phrase search, its variants are searched as phrases too.",
+        description="Free-text query, at most 256 characters. Matched against Arabic, English, French and description fields using MariaDB `MATCH ... AGAINST` in natural-language mode. Wrap it in double quotes for a phrase search. Latin-script queries are also searched as their singular (`telescopes` → `telescope`), hyphen-free (`e-mail` → `email`) and British/American (`colour centre` → `color center`) variants; a quoted query stays a phrase search, its variants are searched as phrases too. Arabic words are found in their other forms: with or without `ال` and the hamzas, singular or regular plural (`المكتبات` → `مكتبة`). A Latin-script query that finds nothing is searched again by the stems of its words (`overdamped` → `overdamping`).",
         examples=["telescope", "اشتقاق"],
     ),
     include_descriptions: bool = Query(
@@ -1551,7 +1653,7 @@ def search_aggregated(
     q: str = Query(
         ...,
         max_length=MAX_QUERY_LENGTH,
-        description="Free-text query, at most 256 characters. Matched against Arabic, English, French and description fields using MariaDB `MATCH ... AGAINST` in natural-language mode. Wrap it in double quotes for a phrase search. Latin-script queries are also searched as their singular (`telescopes` → `telescope`), hyphen-free (`e-mail` → `email`) and British/American (`colour centre` → `color center`) variants; a quoted query stays a phrase search, its variants are searched as phrases too.",
+        description="Free-text query, at most 256 characters. Matched against Arabic, English, French and description fields using MariaDB `MATCH ... AGAINST` in natural-language mode. Wrap it in double quotes for a phrase search. Latin-script queries are also searched as their singular (`telescopes` → `telescope`), hyphen-free (`e-mail` → `email`) and British/American (`colour centre` → `color center`) variants; a quoted query stays a phrase search, its variants are searched as phrases too. Arabic words are found in their other forms: with or without `ال` and the hamzas, singular or regular plural (`المكتبات` → `مكتبة`). A Latin-script query that finds nothing is searched again by the stems of its words (`overdamped` → `overdamping`).",
         examples=["telescope", "اشتقاق"],
     ),
     include_descriptions: bool = Query(

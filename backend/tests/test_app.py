@@ -697,9 +697,9 @@ def test_query_match_rank_as_typed_above_variant():
     assert query_match_rank({"english": "colour"}, "color") == MATCH_VARIANT
     # French goes through the same variants.
     assert query_match_rank({"french": "réseau (m.)"}, "réseaux") == MATCH_VARIANT
-    # Arabic is matched as typed only.
+    # The plural of an Arabic term is a variant of it (see test_stems.py).
     assert query_match_rank({"arabic": "مكتبة"}, "مكتبة") == MATCH_AS_TYPED
-    assert query_match_rank({"arabic": "مكتبة"}, "مكتبات") == NO_MATCH
+    assert query_match_rank({"arabic": "مكتبة"}, "مكتبات") == MATCH_VARIANT
 
 
 def test_aggregate_terms_ranks_query_as_typed_above_its_variant():

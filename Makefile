@@ -32,7 +32,8 @@ build_frontend:
 	cd backend/frontend && npm install && npm run build
 
 # The dump is committed gzipped (db/arabterm.sql.gz): unpacked, it is over GitHub's limit of
-# 100 MB per file. Import it with: gunzip -c db/arabterm.sql.gz | mariadb ...
+# 100 MB per file. Import it with:
+# gunzip -c db/arabterm.sql.gz | python3 backend/stem_dump.py | mariadb ...
 download_dump:
 	@echo "Downloading arabterm.sql.gz ..."
 	@if command -v wget > /dev/null; then \

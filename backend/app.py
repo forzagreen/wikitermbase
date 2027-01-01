@@ -300,7 +300,26 @@ def search_terms_mariadb(
             page_url = term["uri"]
         if page_url:
             term["page_url"] = page_url
+        year = publication_year(term.get("dictionary_name_arabic"))
+        if year is not None:
+            term["dictionary_publication_year"] = year
     return terms
+
+
+# The year at the end of a dictionary's name: «… (الأمم المتحدة، 2002)».
+PUBLICATION_YEAR = re.compile(r"(?<!\d)(1[5-9]\d\d|20\d\d)\)?\s*$")
+
+
+def publication_year(name_arabic: str | None) -> int | None:
+    """Year a dictionary was published, read off the end of its Arabic name.
+
+    arabterm has no column for it: its convention is to end `name_arabic` with
+    the year of the edition, which is the publication date (P577) of the
+    dictionary's Wikidata item. None for the web glossaries, which have no
+    date, and for the few dictionaries whose date is unknown.
+    """
+    match = PUBLICATION_YEAR.search(name_arabic or "")
+    return int(match.group(1)) if match else None
 
 
 def is_scan_page_url(uri: str | None) -> bool:
@@ -1204,6 +1223,10 @@ class TermResult(BaseModel):
     dictionary_wikidata_id: str | None = None
     dictionary_dict_type: str | None = None
     dictionary_tier: int | None = None
+    dictionary_publication_year: int | None = Field(
+        None,
+        description="Year the dictionary was published. Absent when it is not known, as for web glossaries.",
+    )
     dictionary_domains: list[DomainTag] | None = Field(
         None,
         description="What the term's dictionary is about (one domain or several).",
@@ -1287,6 +1310,10 @@ class Dictionary(BaseModel):
         description="Printed page p is page p + page_offset of the scan (Wikidata P8330).",
     )
     arabterm_url: str | None = None
+    publication_year: int | None = Field(
+        None,
+        description="Year the dictionary was published. Null when it is not known, as for web glossaries.",
+    )
     domains: list[DomainTag] = Field(
         [], description="What the dictionary is about (one domain or several)."
     )
@@ -1673,6 +1700,7 @@ def list_dicts():
         {
             **row,
             "arabterm_url": arabterm_url(row.get("name_tech")),
+            "publication_year": publication_year(row.get("name_arabic")),
             "domains": by_dictionary.get(row["id"], []),
         }
         for row in result.mappings().all()

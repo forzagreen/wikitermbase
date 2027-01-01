@@ -21,6 +21,7 @@ from app import (
     normalise_english,
     normalise_french,
     paginate_groups,
+    publication_year,
     query_match_rank,
     query_matches_term,
     search_terms_mariadb,
@@ -371,6 +372,26 @@ def test_archive_page_url(archive_org_url, page_offset, page, expected):
     assert archive_page_url(archive_org_url, page_offset, page) == expected
 
 
+@pytest.mark.parametrize(
+    "name_arabic, expected",
+    [
+        ("معجم الحراريات والأفران الصناعية (الأهرام، 1981)", 1981),
+        ("المعجم الموحد لمصطلحات التعدين (2026)", 2026),
+        ("معجم مصطلحات العلم والتكنولوجيا (ج.1، 1982)", 1982),
+        # No date, and a number that is not one.
+        ("معجم مصطلحات العلم والتكنولوجيا (ج.1)", None),
+        ("موسوعة الكهرباء (IEC 60050)", None),
+        # A year in the title is not the year of the dictionary.
+        ("مصطلحات رؤية 2030 (وزارة الاقتصاد)", None),
+        ("مصطلحات رؤية 2030 (وزارة الاقتصاد، 2018)", 2018),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_publication_year(name_arabic, expected):
+    assert publication_year(name_arabic) == expected
+
+
 class FakeResult:
     def __init__(self, rows):
         self.rows = rows
@@ -389,6 +410,7 @@ def test_search_terms_links_pages_to_the_scan(monkeypatch):
             "id": 1,
             "english": "telescope",
             "page": 5,
+            "dictionary_name_arabic": "المعجم الموحد لمصطلحات الفيزياء (1989)",
             "dictionary_archive_org_url": "https://archive.org/details/Ara1989ENFRAR",
             "dictionary_page_offset": 120,
             **common,
@@ -411,6 +433,8 @@ def test_search_terms_links_pages_to_the_scan(monkeypatch):
         "https://archive.org/details/Ara1989ENFRAR/page/n124/mode/1up"
     )
     assert "page_url" not in second
+    assert first["dictionary_publication_year"] == 1989
+    assert "dictionary_publication_year" not in second
     # Only page_url reaches the response, not what it was built from.
     for term in (first, second):
         assert "dictionary_archive_org_url" not in term

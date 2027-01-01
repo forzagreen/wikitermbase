@@ -136,7 +136,8 @@ async function runCase(browserName, browser, c) {
       const refs = async () => ((await ta.inputValue()).match(/\|م\d+=/g) || []).length;
       const g = { firstLine: (await ta.inputValue()).split('\n')[0], refs: await refs() };
       g.entries = await page.locator('.wikiterm-citation-checklist .oo-ui-checkboxMultioptionWidget').count();
-      await page.locator('.wikiterm-citation-checklist input[type=checkbox]').first().click();
+      // Past 20 entries the first one, the oldest dictionary, may be unticked.
+      await page.locator('.wikiterm-citation-checklist input[type=checkbox]:checked').first().click();
       // OOUI applies a checkbox change on the next tick.
       await page.waitForFunction((n) => {
         const t = document.querySelector('.wikiterm-citation-popup textarea');

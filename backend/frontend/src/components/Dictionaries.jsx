@@ -24,6 +24,26 @@ const VIEWS = [
   { id: 'tree', label: 'شجرة' },
   { id: 'map', label: 'دوائر' },
 ];
+// The order of the cards, in every view (`?sort=`): as the API sends them, the
+// last added first, or by year of publication. Dictionaries of the same year
+// stay in the API's order; those without one come last both ways.
+const SORTS = [
+  { id: 'added', label: 'الأحدث إضافة' },
+  { id: 'newest', label: 'الأحدث نشرًا' },
+  { id: 'oldest', label: 'الأقدم نشرًا' },
+];
+const sortOf = (params) => SORTS.find(({ id }) => id === params.get('sort'))?.id ?? 'added';
+const sortDictionaries = (dictionaries, sort) => {
+  if (sort === 'added') return dictionaries;
+  const direction = sort === 'oldest' ? 1 : -1;
+  return [...dictionaries].sort((a, b) => {
+    if (!a.publication_year || !b.publication_year) {
+      return Boolean(b.publication_year) - Boolean(a.publication_year);
+    }
+    return direction * (a.publication_year - b.publication_year);
+  });
+};
+
 const viewOf = (params) => VIEWS.find(({ id }) => id === params.get('view'))?.id ?? 'list';
 
 const Dictionaries = () => {
@@ -51,19 +71,22 @@ const Dictionaries = () => {
     () => filtersOfView(view, filtersFromParams(searchParams)),
     [searchParams, view],
   );
+  const sort = sortOf(searchParams);
   const selectedNode = searchParams.get('node');
   const [tree, setTree] = useState(null);
   const [treeError, setTreeError] = useState(false);
   const [treeQuery, setTreeQuery] = useState('');
   const setPage = (next, options) => {
-    const page = { view, node: selectedNode, filters, ...next };
+    const page = { view, node: selectedNode, filters, sort, ...next };
     const params = new URLSearchParams();
     if (page.view !== 'list') params.set('view', page.view);
     if (page.view === 'tree' && page.node) params.set('node', page.node);
     appendFilters(params, filtersOfView(page.view, page.filters));
+    if (page.sort !== 'added') params.set('sort', page.sort);
     setSearchParams(params, options);
   };
   const selectFilters = (next) => setPage({ filters: next }, { replace: true });
+  const selectSort = (next) => setPage({ sort: next }, { replace: true });
   const selectView = (next) => setPage({ view: next, node: null });
   const selectNode = (id) => setPage({ node: id }, { replace: true });
   useEffect(() => {
@@ -156,6 +179,7 @@ const Dictionaries = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [dictionaries, kept, mapNarrowed, view, treeIndex, treeNode, treeMatches]
   );
+  const cards = useMemo(() => sortDictionaries(shown, sort), [shown, sort]);
   const filtered =
     view === 'tree' ? treeNarrowed : view === 'map' ? mapNarrowed : shown.length !== dictionaries.length;
   // A click on a card's tag narrows the list to it, a second one widens it.
@@ -374,10 +398,30 @@ const Dictionaries = () => {
           </p>
         )}
 
+        {!loading && !error && shown.length > 1 && (
+          <div className="mb-4 flex items-center gap-2 text-sm">
+            <label htmlFor="dictionaries-sort" className="text-gray-600 dark:text-gray-300">
+              ترتيب المعاجم:
+            </label>
+            <select
+              id="dictionaries-sort"
+              value={sort}
+              onChange={(e) => selectSort(e.target.value)}
+              className="rounded-lg border border-gray-200 bg-white px-2 py-1.5 text-gray-700 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 dark:border-gray-700 dark:bg-gray-800 dark:text-gray-200"
+            >
+              {SORTS.map(({ id, label }) => (
+                <option key={id} value={id}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {/* Dictionaries Grid */}
         {!loading && !error && (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {shown.map((dict) => (
+            {cards.map((dict) => (
               <div
                 key={dict.id}
                 className={`${cardClasses} rounded-lg p-4 hover:shadow-lg transition-shadow relative ${dict.arabterm_url ? 'hover:ring-2 hover:ring-blue-400' : ''}`}

@@ -24,24 +24,19 @@ const VIEWS = [
   { id: 'tree', label: 'شجرة' },
   { id: 'map', label: 'دوائر' },
 ];
-// The order of the cards, in every view (`?sort=`): as the API sends them, the
-// last added first, or by year of publication. Dictionaries of the same year
-// stay in the API's order; those without one come last both ways.
+// The order of the cards, in every view (`?sort=`): by date of addition, the
+// last added first, as the API sends them, or by date of publication, the
+// oldest first and those without a date last. Dictionaries of the same year
+// stay in the API's order.
 const SORTS = [
-  { id: 'added', label: 'الأحدث إضافة' },
-  { id: 'newest', label: 'الأحدث نشرًا' },
+  { id: 'added', label: 'حسب تاريخ الإضافة' },
   { id: 'oldest', label: 'حسب تاريخ النشر' },
 ];
 const sortOf = (params) => SORTS.find(({ id }) => id === params.get('sort'))?.id ?? 'added';
 const sortDictionaries = (dictionaries, sort) => {
   if (sort === 'added') return dictionaries;
-  const direction = sort === 'oldest' ? 1 : -1;
-  return [...dictionaries].sort((a, b) => {
-    if (!a.publication_year || !b.publication_year) {
-      return Boolean(b.publication_year) - Boolean(a.publication_year);
-    }
-    return direction * (a.publication_year - b.publication_year);
-  });
+  const year = (dict) => dict.publication_year ?? 9999;
+  return [...dictionaries].sort((a, b) => year(a) - year(b));
 };
 
 const viewOf = (params) => VIEWS.find(({ id }) => id === params.get('view'))?.id ?? 'list';
